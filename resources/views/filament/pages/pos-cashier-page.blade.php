@@ -1,0 +1,484 @@
+<x-filament-panels::page>
+    <div
+        x-data="{
+            showHelp: localStorage.getItem('pos_show_help') === '1',
+            toggleHelp() {
+                this.showHelp = ! this.showHelp;
+                localStorage.setItem('pos_show_help', this.showHelp ? '1' : '0');
+            }
+        }"
+        style="display: flex; flex-direction: column; gap: 1.25rem;"
+    >
+        {{-- Barra superior organizada en bloques con botón de ojo para mostrar/ocultar explicaciones --}}
+        <x-filament::section>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
+                <div>
+                    <div style="font-size: 0.95rem; font-weight: 700;">Control de Sucursal y Gaveta de Caja</div>
+                    <div x-show="showHelp" x-transition x-cloak style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
+                        Administra la sucursal donde vendes, el fondo inicial del turno, los gastos/ingresos menores de efectivo y el cierre por arqueo ciego al finalizar el día.
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    @click="toggleHelp()"
+                    :title="showHelp ? 'Ocultar explicaciones de los campos' : 'Mostrar explicaciones de los campos'"
+                    style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.65rem; border-radius: 0.5rem; border: 1px solid rgba(156, 163, 175, 0.5); font-size: 0.78rem; font-weight: 600; cursor: pointer; background: rgba(156, 163, 175, 0.1);"
+                >
+                    {{-- Ojo abierto (cuando las descripciones están ocultas -> clic para ver) --}}
+                    <svg x-show="! showHelp" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width: 16px; height: 16px;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                    </svg>
+                    {{-- Ojo tachado (cuando las descripciones están visibles -> clic para ocultar) --}}
+                    <svg x-show="showHelp" x-cloak xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width: 16px; height: 16px;">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
+                    </svg>
+                    <span x-text="showHelp ? 'Ocultar guía' : 'Ver guía'"></span>
+                </button>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem;">
+                {{-- Bloque 1: Sucursal y Apertura de Turno --}}
+                <div style="border: 1px solid rgba(156, 163, 175, 0.35); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                    <div style="font-size: 0.8rem; font-weight: 700;">1. Sucursal y Turno Activo</div>
+                    <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
+                        Define la sucursal cuyo inventario se descuenta al cobrar. Abre un turno con el sencillo inicial para controlar el efectivo de la gaveta.
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                        @if (auth()->user()?->isSuperAdmin())
+                            <select
+                                wire:model.live="branchId"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                            >
+                                @foreach ($this->branches as $branch)
+                                    <option value="{{ $branch->id }}" style="color: #111827;">{{ $branch->name }} ({{ $branch->code }})</option>
+                                @endforeach
+                            </select>
+                        @else
+                            <x-filament::badge color="info">
+                                {{ auth()->user()?->branch?->name ?? 'Sin sucursal' }}
+                            </x-filament::badge>
+                        @endif
+
+                        @if ($this->openSession)
+                            <x-filament::badge color="success">
+                                Caja abierta (#{{ $this->openSession->id }} — Fondo Q{{ number_format((float) $this->openSession->opening_amount, 2) }})
+                            </x-filament::badge>
+                        @else
+                            <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    wire:model="openingCashAmount"
+                                    placeholder="Fondo inicial Q"
+                                    style="flex: 1; min-width: 110px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                                />
+                                <x-filament::button wire:click="openRegister" color="success" size="sm">
+                                    Abrir Caja
+                                </x-filament::button>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                @if ($this->openSession)
+                    {{-- Bloque 2: Gastos o ingresos menores --}}
+                    <div style="border: 1px solid rgba(156, 163, 175, 0.35); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div style="font-size: 0.8rem; font-weight: 700;">2. Gastos o Ingresos Menores</div>
+                        <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
+                            Registra dinero que sacas de la gaveta (ej. agua, bolsas, mensajería) o sencillo extra que ingresas, para que no falte al cuadrar el turno.
+                        </div>
+                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                            <select
+                                wire:model="cashMovementType"
+                                style="border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                            >
+                                <option value="retiro" style="color: #111827;">Retiro (-)</option>
+                                <option value="ingreso" style="color: #111827;">Ingreso (+)</option>
+                            </select>
+                            <input
+                                type="number"
+                                step="0.01"
+                                wire:model="cashMovementAmount"
+                                placeholder="Monto Q"
+                                style="width: 90px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                            />
+                            <input
+                                type="text"
+                                wire:model="cashMovementReason"
+                                placeholder="Motivo (ej. Bolsas)"
+                                style="flex: 1; min-width: 120px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                            />
+                            <x-filament::button wire:click="recordCashMovement" color="info" size="sm">
+                                Registrar
+                            </x-filament::button>
+                        </div>
+                    </div>
+
+                    {{-- Bloque 3: Cierre por Arqueo Ciego --}}
+                    <div style="border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                        <div style="font-size: 0.8rem; font-weight: 700;">3. Cierre de Turno (Arqueo Ciego)</div>
+                        <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
+                            Al terminar tu turno, cuenta los billetes y monedas de la gaveta e ingresa el total aquí sin ver el saldo esperado; el sistema calculará sobrantes o faltantes.
+                        </div>
+                        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                            <input
+                                type="number"
+                                step="0.01"
+                                wire:model="countedCashAmount"
+                                placeholder="Efectivo contado Q"
+                                style="flex: 1; min-width: 130px; border-radius: 0.5rem; border: 1px solid #f59e0b; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                            />
+                            <x-filament::button wire:click="closeRegisterBlind" color="warning" size="sm">
+                                Cerrar Caja
+                            </x-filament::button>
+                        </div>
+                    </div>
+                @endif
+
+                {{-- Bloque 4: Último Comprobante Térmico --}}
+                @if ($lastCompletedOrderId)
+                    <div style="border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
+                        <div>
+                            <div style="font-size: 0.8rem; font-weight: 700;">Último Comprobante Emitido</div>
+                            <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
+                                Abre la vista térmica de 80 mm en una pestaña nueva para imprimir el ticket del cliente.
+                            </div>
+                        </div>
+                        <div>
+                            <x-filament::button
+                                tag="a"
+                                href="{{ route('pos.orders.receipt', $lastCompletedOrderId) }}"
+                                target="_blank"
+                                color="primary"
+                                size="sm"
+                            >
+                                Imprimir Ticket {{ $lastOrderNumber }}
+                            </x-filament::button>
+                        </div>
+                    </div>
+                @endif
+            </div>
+        </x-filament::section>
+
+        {{-- Cuerpo principal del POS --}}
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start;">
+            {{-- Panel Izquierdo: Escáner USB HID + Catálogo con botones por presentación --}}
+            <x-filament::section>
+                <x-slot name="heading">
+                    Escáner y Búsqueda (Unidad / Blíster / Caja)
+                </x-slot>
+
+                <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+                    <div style="display: flex; gap: 0.5rem;">
+                        <input
+                            id="pos-barcode-input"
+                            type="text"
+                            wire:model="barcodeInput"
+                            wire:keydown.enter="scanBarcode"
+                            autofocus
+                            placeholder="Escanear código de barras de presentación o SKU + Enter..."
+                            style="flex: 1; border-radius: 0.5rem; border: 2px solid #f59e0b; padding: 0.55rem 0.75rem; font-size: 0.9rem; background: transparent;"
+                        />
+                        <x-filament::button wire:click="scanBarcode" color="primary">
+                            Agregar
+                        </x-filament::button>
+                    </div>
+
+                    <input
+                        type="text"
+                        wire:model.live.debounce.250ms="searchQuery"
+                        placeholder="Buscar por nombre comercial, principio activo, SKU o código..."
+                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
+                    />
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 0.75rem; max-height: 560px; overflow-y: auto;">
+                        @forelse ($this->catalogProducts as $item)
+                            <div style="border: 1px solid rgba(156, 163, 175, 0.35); border-radius: 0.65rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.55rem;">
+                                <div>
+                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.35rem; margin-bottom: 0.25rem;">
+                                        <span style="font-size: 0.7rem; opacity: 0.75;">{{ $item['sku'] }}</span>
+                                        <x-filament::badge :color="$item['stock_base'] > 0 ? 'success' : 'danger'">
+                                            {{ $item['stock_formatted'] }}
+                                        </x-filament::badge>
+                                    </div>
+                                    <div style="font-weight: 600; font-size: 0.875rem; line-height: 1.25;">
+                                        {{ $item['name'] }}
+                                    </div>
+                                    @if ($item['active_ingredient'])
+                                        <div style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
+                                            {{ $item['active_ingredient'] }}
+                                        </div>
+                                    @endif
+                                    @if ($item['requires_prescription'])
+                                        <div style="margin-top: 0.25rem;">
+                                            <x-filament::badge color="warning">Requiere receta</x-filament::badge>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Botones directos por presentación (Unidad, Blíster, Caja) --}}
+                                <div style="display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.25rem;">
+                                    @foreach ($item['presentations'] as $pres)
+                                        @php
+                                            $canAdd = $item['stock_base'] >= $pres['units_per_pack'];
+                                        @endphp
+                                        <button
+                                            type="button"
+                                            wire:click="addPresentationToCart({{ $pres['id'] }})"
+                                            @disabled(! $canAdd)
+                                            style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0.38rem 0.55rem; border-radius: 0.45rem; border: 1px solid rgba(245, 158, 11, 0.5); font-size: 0.78rem; font-weight: 600; cursor: {{ $canAdd ? 'pointer' : 'not-allowed' }}; opacity: {{ $canAdd ? '1' : '0.45' }}; background: rgba(245, 158, 11, 0.1);"
+                                        >
+                                            <span>+ {{ $pres['name'] }}</span>
+                                            <span>Q{{ number_format($pres['price'], 2) }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @empty
+                            <div style="grid-column: 1 / -1; text-align: center; padding: 2rem; opacity: 0.7;">
+                                No se encontraron productos con esa búsqueda.
+                            </div>
+                        @endforelse
+                    </div>
+                </div>
+            </x-filament::section>
+
+            {{-- Panel Derecho: Carrito, Cliente (C/F) y Cobro (Efectivo rápido / Tarjeta / Mixto) --}}
+            <x-filament::section>
+                <x-slot name="heading">
+                    Ticket de Venta en Curso
+                </x-slot>
+
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    @if (empty($cart))
+                        <div style="text-align: center; padding: 1.75rem; border: 1px dashed rgba(156, 163, 175, 0.5); border-radius: 0.5rem; opacity: 0.75;">
+                            Escanea un código de barras o elige una presentación (Unidad / Blíster / Caja).
+                        </div>
+                    @else
+                        <div style="overflow-x: auto;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                                <thead>
+                                    <tr style="border-bottom: 1px solid rgba(156, 163, 175, 0.35); text-align: left;">
+                                        <th style="padding: 0.4rem 0;">Producto / Presentación</th>
+                                        <th style="padding: 0.4rem; text-align: center;">Cant.</th>
+                                        <th style="padding: 0.4rem; text-align: right;">Subt.</th>
+                                        <th style="padding: 0.4rem;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($cart as $presId => $line)
+                                        <tr style="border-bottom: 1px solid rgba(156, 163, 175, 0.2);">
+                                            <td style="padding: 0.5rem 0;">
+                                                <div style="font-weight: 600;">{{ $line['name'] }}</div>
+                                                <div style="font-size: 0.75rem; opacity: 0.8;">
+                                                    {{ $line['presentation_name'] }} — Q{{ number_format($line['price'], 2) }}
+                                                    ({{ $line['quantity'] * $line['units_per_pack'] }} u. base)
+                                                </div>
+                                            </td>
+                                            <td style="padding: 0.5rem; text-align: center;">
+                                                <div style="display: inline-flex; align-items: center; gap: 0.25rem;">
+                                                    <x-filament::button wire:click="decrementQty({{ $presId }})" size="xs" color="gray">-</x-filament::button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value="{{ $line['quantity'] }}"
+                                                        wire:change="updateQty({{ $presId }}, $event.target.value)"
+                                                        style="width: 48px; text-align: center; border-radius: 0.35rem; border: 1px solid #d1d5db; padding: 0.2rem; background: transparent;"
+                                                    />
+                                                    <x-filament::button wire:click="incrementQty({{ $presId }})" size="xs" color="gray">+</x-filament::button>
+                                                </div>
+                                            </td>
+                                            <td style="padding: 0.5rem; text-align: right; font-weight: 600;">
+                                                Q{{ number_format($line['price'] * $line['quantity'], 2) }}
+                                            </td>
+                                            <td style="padding: 0.5rem; text-align: right;">
+                                                <x-filament::button wire:click="removeItem({{ $presId }})" size="xs" color="danger">
+                                                    x
+                                                </x-filament::button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+
+                    {{-- Cliente (C/F o NIT) --}}
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+                        <div>
+                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">NIT</label>
+                            <input
+                                type="text"
+                                wire:model="customerNit"
+                                placeholder="CF"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                            />
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Nombre del Cliente</label>
+                            <input
+                                type="text"
+                                wire:model="customerName"
+                                placeholder="Consumidor Final"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                            />
+                        </div>
+                    </div>
+
+                    {{-- Método de Pago y Botones Rápidos --}}
+                    <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+                        <div>
+                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Forma de Cobro</label>
+                            <select
+                                wire:model.live="paymentMode"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                            >
+                                <option value="efectivo" style="color: #111827;">Efectivo</option>
+                                <option value="tarjeta_pos" style="color: #111827;">Tarjeta (POS físico externo)</option>
+                                <option value="transferencia" style="color: #111827;">Transferencia bancaria</option>
+                                <option value="mixto" style="color: #111827;">Pago Mixto (Efectivo + Tarjeta/Transferencia)</option>
+                            </select>
+                        </div>
+
+                        @if ($paymentMode === 'efectivo')
+                            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                                <x-filament::button wire:click="setQuickCash(20)" size="xs" color="gray">Q20</x-filament::button>
+                                <x-filament::button wire:click="setQuickCash(50)" size="xs" color="gray">Q50</x-filament::button>
+                                <x-filament::button wire:click="setQuickCash(100)" size="xs" color="gray">Q100</x-filament::button>
+                                <x-filament::button wire:click="setQuickCash(200)" size="xs" color="gray">Q200</x-filament::button>
+                                <x-filament::button wire:click="setExactCash" size="xs" color="info">Exacto</x-filament::button>
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Efectivo Recibido (Q)</label>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    wire:model.live="cashAmount"
+                                    placeholder="{{ number_format($this->cartTotal, 2) }}"
+                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.9rem; background: transparent;"
+                                />
+                            </div>
+                        @elseif ($paymentMode === 'tarjeta_pos' || $paymentMode === 'transferencia')
+                            <div>
+                                <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">
+                                    {{ $paymentMode === 'tarjeta_pos' ? 'No. Autorización / Váucher (opcional)' : 'No. Boleta / Referencia (opcional)' }}
+                                </label>
+                                <input
+                                    type="text"
+                                    wire:model="referenceNumber"
+                                    placeholder="Ej. AUTH-98412"
+                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                />
+                            </div>
+                        @elseif ($paymentMode === 'mixto')
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                                <div>
+                                    <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Parte en Efectivo (Q)</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        wire:model.live="cashAmount"
+                                        placeholder="0.00"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    />
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Segundo Método</label>
+                                    <select
+                                        wire:model="secondaryMethod"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    >
+                                        <option value="tarjeta_pos" style="color: #111827;">Tarjeta POS</option>
+                                        <option value="transferencia" style="color: #111827;">Transferencia</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Monto 2do Método (Q)</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        wire:model.live="cardAmount"
+                                        placeholder="0.00"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    />
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Referencia / Váucher</label>
+                                    <input
+                                        type="text"
+                                        wire:model="referenceNumber"
+                                        placeholder="Opcional"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    />
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+
+                    <input
+                        type="text"
+                        wire:model="notes"
+                        placeholder="Notas u observaciones de la venta (opcional)"
+                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                    />
+
+                    {{-- Resumen Total y Vuelto --}}
+                    <div style="border-top: 1px solid rgba(156, 163, 175, 0.35); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem;">
+                        <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700;">
+                            <span>TOTAL A COBRAR:</span>
+                            <span>Q{{ number_format($this->cartTotal, 2) }}</span>
+                        </div>
+                        @if ($paymentMode === 'efectivo' || $paymentMode === 'mixto')
+                            <div style="display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: 700; color: #16a34a;">
+                                <span>Vuelto / Cambio:</span>
+                                <span>Q{{ number_format($this->changeGiven, 2) }}</span>
+                            </div>
+                        @endif
+                    </div>
+
+                    <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+                        <x-filament::button wire:click="clearCart" color="gray" :disabled="empty($cart)">
+                            Vaciar
+                        </x-filament::button>
+                        <x-filament::button wire:click="checkout" color="primary" :disabled="empty($cart)">
+                            Cobrar y Descontar FEFO
+                        </x-filament::button>
+                    </div>
+                </div>
+            </x-filament::section>
+        </div>
+    </div>
+
+    {{-- Alertas sonoras Web Audio API para lector de código de barras (éxito vs error) --}}
+    <script>
+        window.addEventListener('pos-beep', (event) => {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (event.detail?.type === 'error') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.22);
+                } else {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.09);
+                }
+            } catch (e) {}
+
+            const input = document.getElementById('pos-barcode-input');
+            if (input) input.focus();
+        });
+    </script>
+</x-filament-panels::page>

@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Filament\Resources\UserResource\Pages\ManageUsers;
+use App\Models\User;
+use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class UserResource extends Resource
+{
+    protected static ?string $model = User::class;
+
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedUsers;
+
+    protected static string | UnitEnum | null $navigationGroup = 'Administración y Personal';
+
+    protected static ?string $navigationLabel = 'Usuarios y Roles';
+
+    protected static ?string $modelLabel = 'Empleado';
+
+    protected static ?string $pluralModelLabel = 'Empleados';
+
+    protected static ?int $navigationSort = 2;
+
+    /**
+     * Regla de negocio: únicamente el Super Admin puede gestionar usuarios internos.
+     */
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->isSuperAdmin() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return Response::deny();
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('name')
+                    ->label('Nombre completo')
+                    ->required()
+                    ->maxLength(255),
+                TextInput::make('email')
+                    ->label('Correo electrónico')
+                    ->email()
+                    ->required()
+                    ->unique(ignoreRecord: true)
+                    ->maxLength(255),
+                Select::make('branch_id')
+                    ->label('Sucursal asignada')
+                    ->relationship('branch', 'name')
+                    ->placeholder('Global (Super Admin)')
+                    ->nullable(),
+                Select::make('roles')
+                    ->label('Rol')
+                    ->relationship('roles', 'name')
+                    ->preload()
+                    ->required(),
+                TextInput::make('password')
+                    ->label('Contraseña')
+                    ->password()
+                    ->revealable()
+                    ->dehydrated(fn ($state): bool => filled($state))
+                    ->required(fn (string $operation): bool => $operation === 'create')
+                    ->minLength(8),
+                Toggle::make('is_active')
+                    ->label('Usuario activo')
+                    ->default(true),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('name')
+                    ->label('Nombre')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('email')
+                    ->label('Correo')
+                    ->searchable(),
+                TextColumn::make('branch.name')
+                    ->label('Sucursal')
+                    ->placeholder('Global / Todas')
+                    ->badge(),
+                TextColumn::make('roles.name')
+                    ->label('Rol')
+                    ->badge()
+                    ->color('info'),
+                IconColumn::make('is_active')
+                    ->label('Activo')
+                    ->boolean(),
+            ])
+            ->filters([
+                SelectFilter::make('branch_id')
+                    ->label('Sucursal')
+                    ->relationship('branch', 'name'),
+            ])
+            ->recordActions([
+                EditAction::make(),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ManageUsers::route('/'),
+        ];
+    }
+}
+

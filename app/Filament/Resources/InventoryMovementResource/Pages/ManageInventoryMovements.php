@@ -1,0 +1,12 @@
+<?php
+
+namespace App\Filament\Resources\InventoryMovementResource\Pages;
+
+use App\Filament\Resources\InventoryMovementResource;
+use Filament\Resources\Pages\ManageRecords;
+
+class ManageInventoryMovements extends ManageRecords
+{
+    protected static string $resource = InventoryMovementResource::class;
+}
+
