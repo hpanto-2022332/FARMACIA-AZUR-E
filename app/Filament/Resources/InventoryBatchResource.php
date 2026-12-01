@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\InventoryBatchResource\Pages\ManageInventoryBatches;
 use App\Models\InventoryBatch;
+use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\InventoryService;
 use BackedEnum;
@@ -16,13 +17,16 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 use UnitEnum;
@@ -42,6 +46,46 @@ class InventoryBatchResource extends Resource
     protected static ?string $pluralModelLabel = 'Lotes de Inventario';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->canManageInventory() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getCreateAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
 
     /**
      * Aplica ordenamiento FEFO por defecto y restringe la vista por sucursal para empleados operativos.
@@ -68,6 +112,63 @@ class InventoryBatchResource extends Resource
 
         return $schema
             ->components([
+                TextInput::make('barcode_scan')
+                    ->label('Escanear código de barras o SKU (opcional)')
+                    ->placeholder('Pistolea el código de la caja, blíster o unidad...')
+                    ->hiddenOn('edit')
+                    ->dehydrated(false)
+                    ->live(onBlur: true)
+                    ->extraInputAttributes([
+                        'onkeydown' => "if(event.key==='Enter'){event.preventDefault(); event.target.blur();}",
+                    ])
+                    ->afterStateUpdated(function (?string $state, Set $set): void {
+                        $code = trim((string) $state);
+                        if ($code === '') {
+                            return;
+                        }
+
+                        $presentation = ProductPresentation::query()
+                            ->where('is_active', true)
+                            ->where('barcode', $code)
+                            ->first();
+
+                        if ($presentation) {
+                            $set('product_id', $presentation->product_id);
+                            $set('product_presentation_id', $presentation->id);
+                            $set('barcode_scan', '');
+
+                            Notification::make()
+                                ->title("Detectado: {$presentation->product?->name} ({$presentation->name})")
+                                ->success()
+                                ->send();
+
+                            return;
+                        }
+
+                        $product = Product::query()
+                            ->where('barcode', $code)
+                            ->orWhere('sku', $code)
+                            ->first();
+
+                        if ($product) {
+                            $set('product_id', $product->id);
+                            $set('product_presentation_id', null);
+                            $set('barcode_scan', '');
+
+                            Notification::make()
+                                ->title("Producto detectado: {$product->name}")
+                                ->success()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title("Código no encontrado ({$code})")
+                            ->warning()
+                            ->send();
+                    })
+                    ->columnSpanFull(),
                 Select::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')

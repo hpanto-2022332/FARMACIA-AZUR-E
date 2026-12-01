@@ -19,7 +19,7 @@ class PosReceiptController extends Controller
             abort(403, 'No tienes permiso para ver comprobantes de otra sucursal.');
         }
 
-        $order->load(['branch', 'cashier', 'customer', 'payments', 'items.product', 'items.presentation', 'items.inventoryBatch']);
+        $order->load(['branch', 'cashier', 'customer', 'payments', 'invoice', 'items.product', 'items.presentation', 'items.inventoryBatch']);
 
         return view('pos.receipt', [
             'order' => $order,

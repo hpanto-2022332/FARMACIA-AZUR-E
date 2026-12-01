@@ -33,13 +33,17 @@ class BranchAndUserSeeder extends Seeder
             ]);
         }
 
-        // 1. Sucursales iniciales de la farmacia
+        // 1. Sucursales iniciales de la farmacia (con establecimiento SAT para FEL)
         $sumpango = Branch::updateOrCreate(
             ['code' => 'SUM-01'],
             [
                 'name' => 'Sucursal Sumpango',
                 'address' => 'Calzada Principal, Zona 1, Sumpango, Sacatepéquez',
                 'phone' => '7833-1010',
+                'fel_establishment_code' => '1',
+                'fiscal_address' => 'Calzada Principal, Zona 1, Sumpango',
+                'municipality' => 'Sumpango',
+                'department' => 'Sacatepéquez',
                 'is_active' => true,
             ]
         );
@@ -50,6 +54,10 @@ class BranchAndUserSeeder extends Seeder
                 'name' => 'Sucursal Ciudad de Guatemala',
                 'address' => '6a Avenida 10-45, Zona 10, Ciudad de Guatemala',
                 'phone' => '2360-2020',
+                'fel_establishment_code' => '2',
+                'fiscal_address' => '6a Avenida 10-45, Zona 10',
+                'municipality' => 'Guatemala',
+                'department' => 'Guatemala',
                 'is_active' => true,
             ]
         );

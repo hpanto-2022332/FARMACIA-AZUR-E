@@ -31,6 +31,16 @@ class InventoryMovementResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->canManageInventory() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
     /**
      * El Kardex es un libro de auditoría inmutable: no se crea, edita ni elimina manualmente.
      */

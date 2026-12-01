@@ -15,6 +15,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class LaboratoryResource extends Resource
@@ -32,6 +34,46 @@ class LaboratoryResource extends Resource
     protected static ?string $pluralModelLabel = 'Laboratorios';
 
     protected static ?int $navigationSort = 2;
+
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->canManageCatalog() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getCreateAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
 
     public static function form(Schema $schema): Schema
     {

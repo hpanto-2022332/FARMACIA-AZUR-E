@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -97,5 +98,20 @@ class Order extends Model
     {
         return $this->hasMany(OrderPayment::class);
     }
-}
 
+    /**
+     * Factura electrónica FEL más reciente asociada a esta orden.
+     */
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class)->latestOfMany();
+    }
+
+    /**
+     * Historial de documentos tributarios (FACT, FPEQ, NCRE) asociados a la orden.
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+}

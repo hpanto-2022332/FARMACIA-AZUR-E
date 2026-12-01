@@ -103,6 +103,9 @@ class UserResource extends Resource
                 Toggle::make('is_active')
                     ->label('Usuario activo')
                     ->default(true),
+                Toggle::make('has_email_authentication')
+                    ->label('Código 2FA por correo')
+                    ->default(false),
             ]);
     }
 
@@ -127,6 +130,9 @@ class UserResource extends Resource
                     ->color('info'),
                 IconColumn::make('is_active')
                     ->label('Activo')
+                    ->boolean(),
+                IconColumn::make('has_email_authentication')
+                    ->label('2FA Correo')
                     ->boolean(),
             ])
             ->filters([

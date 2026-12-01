@@ -77,7 +77,7 @@ class Product extends Model
     public function stockInBranch(?int $branchId = null): int
     {
         $query = $this->inventoryBatches()
-            ->whereDate('expiration_date', '>=', now()->toDateString());
+            ->where('expiration_date', '>=', now()->toDateString());
 
         if ($branchId !== null) {
             $query->where('branch_id', $branchId);

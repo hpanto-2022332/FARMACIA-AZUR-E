@@ -4,7 +4,8 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\OrderResource\Pages\ManageOrders;
 use App\Models\Order;
-use App\Services\SaleService;
+use App\Services\FelService;
+use App\Services\OrderService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -72,7 +73,7 @@ class OrderResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['branch', 'customer', 'cashier', 'items'])
+            ->with(['branch', 'customer', 'cashier', 'items', 'invoice'])
             ->latest('created_at')
             ->latest('id');
 
@@ -124,6 +125,25 @@ class OrderResource extends Resource
                         'anulado', 'cancelado' => 'danger',
                         default => 'warning',
                     }),
+                TextColumn::make('invoice.fel_status')
+                    ->label('FEL SAT')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'certified' => 'Certificada',
+                        'failed' => 'Fallida',
+                        'cancelled' => 'Anulada FEL',
+                        'pending' => 'Pendiente',
+                        default => 'Sin DTE',
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'certified' => 'success',
+                        'failed', 'cancelled' => 'danger',
+                        'pending' => 'warning',
+                        default => 'gray',
+                    })
+                    ->description(fn (Order $record): ?string => $record->invoice?->fel_serie
+                        ? "{$record->invoice->fel_serie}-{$record->invoice->fel_numero}"
+                        : null),
             ])
             ->filters([
                 SelectFilter::make('branch_id')
@@ -145,6 +165,40 @@ class OrderResource extends Resource
                     ->color('gray')
                     ->url(fn (Order $record): string => route('pos.orders.receipt', $record))
                     ->openUrlInNewTab(),
+                Action::make('reintentar_fel')
+                    ->label('Reintentar FEL')
+                    ->icon(Heroicon::OutlinedArrowPath)
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->visible(fn (Order $record): bool => $record->order_status === 'completado'
+                        && ($record->invoice?->fel_status !== 'certified'))
+                    ->action(function (Order $record): void {
+                        try {
+                            $fel = app(FelService::class);
+                            $invoice = $record->invoice
+                                ? $fel->retryCertification($record->invoice)
+                                : $fel->certifyOrder($record);
+
+                            if ($invoice->fel_status === 'certified') {
+                                Notification::make()
+                                    ->title("Factura FEL certificada ({$invoice->fel_serie}-{$invoice->fel_numero})")
+                                    ->success()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('No se pudo certificar en FEL')
+                                    ->body($invoice->fel_error_message ?? 'Error al contactar certificador.')
+                                    ->danger()
+                                    ->send();
+                            }
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title('Error en certificación FEL')
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
                 Action::make('anular_venta')
                     ->label('Anular Venta')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
@@ -165,7 +219,7 @@ class OrderResource extends Resource
                     ])
                     ->action(function (Order $record, array $data): void {
                         try {
-                            app(SaleService::class)->voidPosSale(
+                            app(OrderService::class)->voidPosSale(
                                 order: $record,
                                 actor: auth()->user(),
                                 reason: $data['reason'],

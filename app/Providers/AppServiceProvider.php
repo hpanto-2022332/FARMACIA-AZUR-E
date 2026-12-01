@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Contracts\FelProviderInterface;
+use App\Services\Fel\FakeFelProvider;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +13,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Vinculamos el proveedor FEL configurado en .env (por defecto Sandbox FakeFelProvider).
+        $this->app->bind(FelProviderInterface::class, function () {
+            return match (config('fel.provider')) {
+                // Aquí se agregará el certificador contratado (ej. 'infile' => new InfileFelProvider())
+                default => new FakeFelProvider(),
+            };
+        });
     }
 
     /**

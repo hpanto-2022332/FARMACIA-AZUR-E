@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Widgets\PharmacyInventoryStatsOverview;
+use App\Filament\Widgets\UserSessionOverviewWidget;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -11,8 +13,8 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
-use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -28,10 +30,25 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->brandName('Farmacia AZUR-E')
+            ->spa()
+            ->brandName('Farmacia AZUR-E S.A.')
+            ->brandLogo(fn (): string => asset('images/logo-light.svg'))
+            ->darkModeBrandLogo(fn (): string => asset('images/logo-dark.svg'))
+            ->brandLogoHeight('2.5rem')
+            ->favicon(asset('favicon.svg'))
+            ->font('Plus Jakarta Sans')
             ->login()
+            ->passwordReset()
+            ->profile()
+            ->multiFactorAuthentication([
+                EmailAuthentication::make(),
+            ], isRequired: false)
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::hex('#386DC3'),
+                'info' => Color::hex('#349AC8'),
+                'success' => Color::hex('#10B981'),
+                'warning' => Color::hex('#F59E0B'),
+                'danger' => Color::hex('#EF4444'),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -40,10 +57,21 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
+                UserSessionOverviewWidget::class,
                 PharmacyInventoryStatsOverview::class,
-                AccountWidget::class,
-                FilamentInfoWidget::class,
             ])
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.components.brand-styles'),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,
+                fn (): View => view('filament.components.page-help-button'),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE,
+                fn (): View => view('filament.components.page-help-banner'),
+            )
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

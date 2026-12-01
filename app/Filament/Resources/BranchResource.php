@@ -88,6 +88,19 @@ class BranchResource extends Resource
                     ->label('Dirección')
                     ->maxLength(255)
                     ->columnSpanFull(),
+                TextInput::make('fel_establishment_code')
+                    ->label('Código establecimiento SAT (FEL)')
+                    ->placeholder('Ej. 1, 2')
+                    ->maxLength(20),
+                TextInput::make('fiscal_address')
+                    ->label('Dirección fiscal SAT')
+                    ->maxLength(255),
+                TextInput::make('municipality')
+                    ->label('Municipio')
+                    ->maxLength(100),
+                TextInput::make('department')
+                    ->label('Departamento')
+                    ->maxLength(100),
                 Toggle::make('is_active')
                     ->label('Sucursal activa')
                     ->default(true),
@@ -107,6 +120,11 @@ class BranchResource extends Resource
                     ->label('Sucursal')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('fel_establishment_code')
+                    ->label('Estab. SAT')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('-'),
                 TextColumn::make('phone')
                     ->label('Teléfono')
                     ->placeholder('-'),

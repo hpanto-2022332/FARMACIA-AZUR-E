@@ -7,7 +7,8 @@ use App\Models\CashSession;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\CashSessionService;
-use App\Services\SaleService;
+use App\Services\FelService;
+use App\Services\OrderService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -48,6 +49,8 @@ class PosCashierPage extends Page
     public string $customerNit = 'CF';
 
     public string $customerName = 'Consumidor Final';
+
+    public string $customerAddress = 'Ciudad';
 
     /** @var string 'efectivo' | 'tarjeta_pos' | 'transferencia' | 'mixto' */
     public string $paymentMode = 'efectivo';
@@ -124,6 +127,7 @@ class PosCashierPage extends Page
         }
 
         $term = trim($this->searchQuery);
+        $today = now()->toDateString();
 
         return Product::query()
             ->where('is_active', true)
@@ -137,11 +141,15 @@ class PosCashierPage extends Page
                 });
             })
             ->with(['presentations' => fn ($q) => $q->where('is_active', true)->orderBy('units_per_pack')])
+            ->withSum(['inventoryBatches as available_stock_sum' => fn ($q) => $q
+                ->where('branch_id', $this->branchId)
+                ->where('expiration_date', '>=', $today),
+            ], 'quantity')
             ->orderBy('name')
             ->limit(12)
             ->get()
             ->map(function (Product $product): array {
-                $stockBase = $product->stockInBranch($this->branchId);
+                $stockBase = (int) ($product->available_stock_sum ?? 0);
 
                 return [
                     'id' => $product->id,
@@ -382,6 +390,33 @@ class PosCashierPage extends Page
         $this->cashAmount = number_format($this->cartTotal, 2, '.', '');
     }
 
+    /**
+     * Consulta NIT o DPI/CUI mediante FelService para autocompletar nombre y dirección fiscal.
+     */
+    public function lookupCustomerNit(): void
+    {
+        $result = app(FelService::class)->lookupNit($this->customerNit);
+
+        if ($result['found']) {
+            $this->customerNit = $result['nit'];
+            $this->customerName = $result['name'];
+            $this->customerAddress = $result['address'];
+
+            Notification::make()
+                ->title("Receptor encontrado: {$result['name']}")
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('NIT/CUI no encontrado')
+            ->body('Puedes ingresar el nombre manualmente o usar CF.')
+            ->warning()
+            ->send();
+    }
+
     public function openRegister(): void
     {
         try {
@@ -483,10 +518,11 @@ class PosCashierPage extends Page
         try {
             $payments = $this->buildPaymentsPayload();
 
-            $order = app(SaleService::class)->processPosSale([
+            $order = app(OrderService::class)->processPosSale([
                 'branch_id' => $this->branchId,
                 'nit' => $this->customerNit,
                 'customer_name' => $this->customerName,
+                'customer_address' => $this->customerAddress,
                 'payments' => $payments,
                 'notes' => $this->notes,
                 'items' => array_values(array_map(fn (array $item): array => [
@@ -502,13 +538,20 @@ class PosCashierPage extends Page
             $this->clearCart();
             $this->customerNit = 'CF';
             $this->customerName = 'Consumidor Final';
+            $this->customerAddress = 'Ciudad';
             $this->paymentMode = 'efectivo';
             unset($this->catalogProducts);
 
             $this->dispatch('pos-beep', type: 'success');
 
+            $invoice = $order->invoice;
+            $felText = ($invoice && $invoice->fel_status === 'certified')
+                ? "FEL: {$invoice->fel_serie}-{$invoice->fel_numero}"
+                : 'FEL pendiente/fallida (reintentar en Historial)';
+
             Notification::make()
                 ->title("Venta {$order->order_number} completada (Q" . number_format((float) $order->total, 2) . ')')
+                ->body($felText)
                 ->success()
                 ->send();
         } catch (Throwable $exception) {

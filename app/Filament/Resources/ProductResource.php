@@ -20,7 +20,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use UnitEnum;
 
@@ -40,9 +42,48 @@ class ProductResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    public static function canCreate(): bool
+    {
+        return auth()->user()?->canManageCatalog() ?? false;
+    }
+
+    public static function getCreateAuthorizationResponse(): Response
+    {
+        return static::canCreate() ? Response::allow() : Response::deny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return auth()->user()?->canManageCatalog() ?? false;
+    }
+
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return static::canEdit($record) ? Response::allow() : Response::deny();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return auth()->user()?->canManageCatalog() ?? false;
+    }
+
+    public static function getDeleteAuthorizationResponse(Model $record): Response
+    {
+        return static::canDelete($record) ? Response::allow() : Response::deny();
+    }
+
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['category', 'laboratory', 'presentations']);
+        $user = auth()->user();
+        $branchId = ($user && ! $user->isSuperAdmin()) ? $user->branch_id : null;
+        $today = now()->toDateString();
+
+        return parent::getEloquentQuery()
+            ->with(['category', 'laboratory', 'presentations'])
+            ->withSum(['inventoryBatches as available_stock_sum' => fn (Builder $q) => $q
+                ->where('expiration_date', '>=', $today)
+                ->when($branchId !== null, fn (Builder $sub) => $sub->where('branch_id', $branchId)),
+            ], 'quantity');
     }
 
     public static function form(Schema $schema): Schema
@@ -167,12 +208,7 @@ class ProductResource extends Resource
                     ->color('info'),
                 TextColumn::make('available_stock')
                     ->label('Stock disponible')
-                    ->state(function (Product $record): int {
-                        $user = auth()->user();
-                        $branchId = $user?->isSuperAdmin() ? null : $user?->branch_id;
-
-                        return $record->stockInBranch($branchId);
-                    })
+                    ->state(fn (Product $record): int => (int) ($record->available_stock_sum ?? 0))
                     ->formatStateUsing(fn (Product $record, int $state): string => $record->formatBaseUnits($state))
                     ->badge()
                     ->color(fn (Product $record, int $state): string => $state <= $record->min_stock_alert ? 'danger' : 'success'),

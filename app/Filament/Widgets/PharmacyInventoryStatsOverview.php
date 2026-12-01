@@ -2,7 +2,6 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\StockTransfer;
 use Filament\Support\Icons\Heroicon;
@@ -20,39 +19,30 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
         $user = auth()->user();
         $branchId = ($user && ! $user->isSuperAdmin()) ? $user->branch_id : null;
         $today = now()->toDateString();
+        $in30 = now()->addDays(30)->toDateString();
+        $in60 = now()->addDays(60)->toDateString();
+        $in90 = now()->addDays(90)->toDateString();
 
         $activeProductsCount = Product::query()->where('is_active', true)->count();
 
-        $lowStockCount = InventoryBatch::query()
-            ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
-            ->where('quantity', '>', 0)
-            ->whereColumn(
-                'quantity',
-                '<=',
-                DB::raw('(select min_stock_alert from products where products.id = inventory_batches.product_id)')
+        // Consolidamos stock bajo y vencimientos (30/60/90d) en una sola consulta indexada.
+        $batchMetrics = DB::table('inventory_batches')
+            ->join('products', 'products.id', '=', 'inventory_batches.product_id')
+            ->when($branchId !== null, fn ($q) => $q->where('inventory_batches.branch_id', $branchId))
+            ->where('inventory_batches.quantity', '>', 0)
+            ->selectRaw(
+                'SUM(CASE WHEN inventory_batches.quantity <= products.min_stock_alert THEN 1 ELSE 0 END) as low_stock_count, '
+                . 'SUM(CASE WHEN inventory_batches.expiration_date >= ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_30, '
+                . 'SUM(CASE WHEN inventory_batches.expiration_date > ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_60, '
+                . 'SUM(CASE WHEN inventory_batches.expiration_date > ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_90',
+                [$today, $in30, $in30, $in60, $in60, $in90]
             )
-            ->count();
+            ->first();
 
-        $expiring30 = InventoryBatch::query()
-            ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
-            ->where('quantity', '>', 0)
-            ->whereDate('expiration_date', '>=', $today)
-            ->whereDate('expiration_date', '<=', now()->addDays(30)->toDateString())
-            ->count();
-
-        $expiring60 = InventoryBatch::query()
-            ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
-            ->where('quantity', '>', 0)
-            ->whereDate('expiration_date', '>', now()->addDays(30)->toDateString())
-            ->whereDate('expiration_date', '<=', now()->addDays(60)->toDateString())
-            ->count();
-
-        $expiring90 = InventoryBatch::query()
-            ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
-            ->where('quantity', '>', 0)
-            ->whereDate('expiration_date', '>', now()->addDays(60)->toDateString())
-            ->whereDate('expiration_date', '<=', now()->addDays(90)->toDateString())
-            ->count();
+        $lowStockCount = (int) ($batchMetrics?->low_stock_count ?? 0);
+        $expiring30 = (int) ($batchMetrics?->expiring_30 ?? 0);
+        $expiring60 = (int) ($batchMetrics?->expiring_60 ?? 0);
+        $expiring90 = (int) ($batchMetrics?->expiring_90 ?? 0);
 
         $pendingTransfers = StockTransfer::query()
             ->when($branchId !== null, function (Builder $q) use ($branchId): void {

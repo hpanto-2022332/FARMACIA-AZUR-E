@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 88" fill="none">
+  <defs>
+    <linearGradient id="azurLightGrad" x1="6" y1="6" x2="82" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6457C3"/>
+      <stop offset="48%" stop-color="#386DC3"/>
+      <stop offset="100%" stop-color="#07C7CC"/>
+    </linearGradient>
+  </defs>
+  <!-- Isotipo cruz médica redondeada con corazón -->
+  <path d="M34 10 H54 A5 5 0 0 1 59 15 V29 H73 A5 5 0 0 1 78 34 V54 A5 5 0 0 1 73 59 H59 V73 A5 5 0 0 1 54 78 H34 A5 5 0 0 1 29 73 V59 H15 A5 5 0 0 1 10 54 V34 A5 5 0 0 1 15 29 H29 V15 A5 5 0 0 1 34 10 Z"
+        stroke="url(#azurLightGrad)" stroke-width="5.5" stroke-linejoin="round" fill="none"/>
+  <path d="M44 60 C44 60 29.5 51.5 29.5 40.5 C29.5 35.5 33.4 32 37.8 32 C40.8 32 42.9 33.7 44 35.8 C45.1 33.7 47.2 32 50.2 32 C54.6 32 58.5 35.5 58.5 40.5 C58.5 51.5 44 60 44 60 Z"
+        stroke="url(#azurLightGrad)" stroke-width="4.5" stroke-linejoin="round" fill="rgba(56,109,195,0.08)"/>
+
+  <!-- Tipografía corporativa sobre fondo claro -->
+  <text x="94" y="25" fill="#349AC8" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1.6">FARMACIA</text>
+  <text x="94" y="55" fill="#386DC3" font-family="Outfit, Plus Jakarta Sans, system-ui, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.5">AZUR-E S.A.</text>
+  <text x="94" y="73" fill="#475569" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="1.1">TU SALUD, NUESTRA PRIORIDAD</text>
+</svg>

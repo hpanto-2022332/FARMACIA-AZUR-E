@@ -15,6 +15,10 @@ class Branch extends Model
         'code',
         'address',
         'phone',
+        'fel_establishment_code',
+        'fiscal_address',
+        'municipality',
+        'department',
         'is_active',
     ];
 
@@ -63,6 +67,14 @@ class Branch extends Model
     public function incomingTransfers(): HasMany
     {
         return $this->hasMany(StockTransfer::class, 'to_branch_id');
+    }
+
+    /**
+     * Facturas electrónicas (DTEs FEL) emitidas por este establecimiento.
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
     }
 }
 

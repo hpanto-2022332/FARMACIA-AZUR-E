@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="azurGrad" x1="8" y1="8" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6457C3"/>
+      <stop offset="48%" stop-color="#386DC3"/>
+      <stop offset="100%" stop-color="#07C7CC"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="92" height="92" rx="22" fill="#FFFFFF"/>
+  <!-- Cruz médica redondeada -->
+  <path d="M38 14 H62 A6 6 0 0 1 68 20 V34 H82 A6 6 0 0 1 88 40 V60 A6 6 0 0 1 82 66 H68 V80 A6 6 0 0 1 62 86 H38 A6 6 0 0 1 32 80 V66 H18 A6 6 0 0 1 12 60 V40 A6 6 0 0 1 18 34 H32 V20 A6 6 0 0 1 38 14 Z"
+        stroke="url(#azurGrad)" stroke-width="6.5" stroke-linejoin="round" fill="none"/>
+  <!-- Corazón interior en trazo continuo -->
+  <path d="M50 67 C50 67 34 57.5 34 45.5 C34 40 38.2 36 43 36 C46.4 36 48.7 37.9 50 40.3 C51.3 37.9 53.6 36 57 36 C61.8 36 66 40 66 45.5 C66 57.5 50 67 50 67 Z"
+        stroke="url(#azurGrad)" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round" fill="rgba(7,199,204,0.14)"/>
+</svg>

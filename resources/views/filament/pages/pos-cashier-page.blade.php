@@ -50,7 +50,7 @@
                         @if (auth()->user()?->isSuperAdmin())
                             <select
                                 wire:model.live="branchId"
-                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
                             >
                                 @foreach ($this->branches as $branch)
                                     <option value="{{ $branch->id }}" style="color: #111827;">{{ $branch->name }} ({{ $branch->code }})</option>
@@ -73,7 +73,7 @@
                                     step="0.01"
                                     wire:model="openingCashAmount"
                                     placeholder="Fondo inicial Q"
-                                    style="flex: 1; min-width: 110px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                                    style="flex: 1; min-width: 110px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
                                 />
                                 <x-filament::button wire:click="openRegister" color="success" size="sm">
                                     Abrir Caja
@@ -93,7 +93,7 @@
                         <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                             <select
                                 wire:model="cashMovementType"
-                                style="border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                                style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
                             >
                                 <option value="retiro" style="color: #111827;">Retiro (-)</option>
                                 <option value="ingreso" style="color: #111827;">Ingreso (+)</option>
@@ -103,13 +103,13 @@
                                 step="0.01"
                                 wire:model="cashMovementAmount"
                                 placeholder="Monto Q"
-                                style="width: 90px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                                style="width: 90px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
                             />
                             <input
                                 type="text"
                                 wire:model="cashMovementReason"
                                 placeholder="Motivo (ej. Bolsas)"
-                                style="flex: 1; min-width: 120px; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
+                                style="flex: 1; min-width: 120px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
                             />
                             <x-filament::button wire:click="recordCashMovement" color="info" size="sm">
                                 Registrar
@@ -118,7 +118,7 @@
                     </div>
 
                     {{-- Bloque 3: Cierre por Arqueo Ciego --}}
-                    <div style="border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                    <div style="border: 1px solid rgba(52, 154, 200, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
                         <div style="font-size: 0.8rem; font-weight: 700;">3. Cierre de Turno (Arqueo Ciego)</div>
                         <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
                             Al terminar tu turno, cuenta los billetes y monedas de la gaveta e ingresa el total aquí sin ver el saldo esperado; el sistema calculará sobrantes o faltantes.
@@ -129,7 +129,7 @@
                                 step="0.01"
                                 wire:model="countedCashAmount"
                                 placeholder="Efectivo contado Q"
-                                style="flex: 1; min-width: 130px; border-radius: 0.5rem; border: 1px solid #f59e0b; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                                style="flex: 1; min-width: 130px; border-radius: 0.5rem; border: 1px solid #349AC8; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent; font-variant-numeric: tabular-nums;"
                             />
                             <x-filament::button wire:click="closeRegisterBlind" color="warning" size="sm">
                                 Cerrar Caja
@@ -140,7 +140,7 @@
 
                 {{-- Bloque 4: Último Comprobante Térmico --}}
                 @if ($lastCompletedOrderId)
-                    <div style="border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
+                    <div style="border: 1px solid rgba(56, 109, 195, 0.4); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
                         <div>
                             <div style="font-size: 0.8rem; font-weight: 700;">Último Comprobante Emitido</div>
                             <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
@@ -180,7 +180,7 @@
                             wire:keydown.enter="scanBarcode"
                             autofocus
                             placeholder="Escanear código de barras de presentación o SKU + Enter..."
-                            style="flex: 1; border-radius: 0.5rem; border: 2px solid #f59e0b; padding: 0.55rem 0.75rem; font-size: 0.9rem; background: transparent;"
+                            style="flex: 1; border-radius: 0.5rem; border: 2px solid #386DC3; padding: 0.55rem 0.75rem; font-size: 0.9rem; background: transparent;"
                         />
                         <x-filament::button wire:click="scanBarcode" color="primary">
                             Agregar
@@ -191,7 +191,7 @@
                         type="text"
                         wire:model.live.debounce.250ms="searchQuery"
                         placeholder="Buscar por nombre comercial, principio activo, SKU o código..."
-                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
+                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     />
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 0.75rem; max-height: 560px; overflow-y: auto;">
@@ -229,7 +229,7 @@
                                             type="button"
                                             wire:click="addPresentationToCart({{ $pres['id'] }})"
                                             @disabled(! $canAdd)
-                                            style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0.38rem 0.55rem; border-radius: 0.45rem; border: 1px solid rgba(245, 158, 11, 0.5); font-size: 0.78rem; font-weight: 600; cursor: {{ $canAdd ? 'pointer' : 'not-allowed' }}; opacity: {{ $canAdd ? '1' : '0.45' }}; background: rgba(245, 158, 11, 0.1);"
+                                            style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0.38rem 0.55rem; border-radius: 0.45rem; border: 1px solid rgba(56, 109, 195, 0.45); font-size: 0.78rem; font-weight: 600; cursor: {{ $canAdd ? 'pointer' : 'not-allowed' }}; opacity: {{ $canAdd ? '1' : '0.45' }}; background: rgba(56, 109, 195, 0.08); font-variant-numeric: tabular-nums;"
                                         >
                                             <span>+ {{ $pres['name'] }}</span>
                                             <span>Q{{ number_format($pres['price'], 2) }}</span>
@@ -286,7 +286,7 @@
                                                         min="1"
                                                         value="{{ $line['quantity'] }}"
                                                         wire:change="updateQty({{ $presId }}, $event.target.value)"
-                                                        style="width: 48px; text-align: center; border-radius: 0.35rem; border: 1px solid #d1d5db; padding: 0.2rem; background: transparent;"
+                                                        style="width: 48px; text-align: center; border-radius: 0.35rem; border: 1px solid #CBD5E1; padding: 0.2rem; background: transparent;"
                                                     />
                                                     <x-filament::button wire:click="incrementQty({{ $presId }})" size="xs" color="gray">+</x-filament::button>
                                                 </div>
@@ -306,27 +306,39 @@
                         </div>
                     @endif
 
-                    {{-- Cliente (C/F o NIT) --}}
+                    {{-- Cliente (C/F o NIT con búsqueda FEL) --}}
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
                         <div>
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">NIT</label>
-                            <input
-                                type="text"
-                                wire:model="customerNit"
-                                placeholder="CF"
-                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
-                            />
+                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">NIT o DPI/CUI (+ Enter)</label>
+                            <div style="display: flex; gap: 0.35rem;">
+                                <input
+                                    type="text"
+                                    wire:model="customerNit"
+                                    wire:keydown.enter.prevent="lookupCustomerNit"
+                                    placeholder="CF o 12345678"
+                                    style="flex: 1; min-width: 0; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                />
+                                <x-filament::button wire:click="lookupCustomerNit" size="xs" color="gray">
+                                    Buscar
+                                </x-filament::button>
+                            </div>
                         </div>
                         <div>
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Nombre del Cliente</label>
+                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Nombre Fiscal / Receptor</label>
                             <input
                                 type="text"
                                 wire:model="customerName"
                                 placeholder="Consumidor Final"
-                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                             />
                         </div>
                     </div>
+
+                    @if ($this->cartTotal >= (float) config('fel.cf_max_amount', 2500) && in_array(strtoupper(trim($customerNit)), ['', 'CF', 'C/F'], true))
+                        <div style="padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #ef4444; background: rgba(239, 68, 68, 0.12); color: #ef4444; font-size: 0.78rem; font-weight: 600;">
+                            Aviso SAT: Ventas iguales o mayores a Q{{ number_format((float) config('fel.cf_max_amount', 2500), 2) }} requieren NIT o DPI/CUI (no se permite CF).
+                        </div>
+                    @endif
 
                     {{-- Método de Pago y Botones Rápidos --}}
                     <div style="display: flex; flex-direction: column; gap: 0.65rem;">
@@ -334,7 +346,7 @@
                             <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Forma de Cobro</label>
                             <select
                                 wire:model.live="paymentMode"
-                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                             >
                                 <option value="efectivo" style="color: #111827;">Efectivo</option>
                                 <option value="tarjeta_pos" style="color: #111827;">Tarjeta (POS físico externo)</option>
@@ -358,7 +370,7 @@
                                     step="0.01"
                                     wire:model.live="cashAmount"
                                     placeholder="{{ number_format($this->cartTotal, 2) }}"
-                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.9rem; background: transparent;"
+                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.9rem; background: transparent;"
                                 />
                             </div>
                         @elseif ($paymentMode === 'tarjeta_pos' || $paymentMode === 'transferencia')
@@ -370,7 +382,7 @@
                                     type="text"
                                     wire:model="referenceNumber"
                                     placeholder="Ej. AUTH-98412"
-                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                 />
                             </div>
                         @elseif ($paymentMode === 'mixto')
@@ -382,14 +394,14 @@
                                         step="0.01"
                                         wire:model.live="cashAmount"
                                         placeholder="0.00"
-                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     />
                                 </div>
                                 <div>
                                     <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Segundo Método</label>
                                     <select
                                         wire:model="secondaryMethod"
-                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     >
                                         <option value="tarjeta_pos" style="color: #111827;">Tarjeta POS</option>
                                         <option value="transferencia" style="color: #111827;">Transferencia</option>
@@ -402,7 +414,7 @@
                                         step="0.01"
                                         wire:model.live="cardAmount"
                                         placeholder="0.00"
-                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     />
                                 </div>
                                 <div>
@@ -411,7 +423,7 @@
                                         type="text"
                                         wire:model="referenceNumber"
                                         placeholder="Opcional"
-                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     />
                                 </div>
                             </div>
@@ -422,17 +434,17 @@
                         type="text"
                         wire:model="notes"
                         placeholder="Notas u observaciones de la venta (opcional)"
-                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                        style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                     />
 
                     {{-- Resumen Total y Vuelto --}}
-                    <div style="border-top: 1px solid rgba(156, 163, 175, 0.35); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem;">
+                    <div style="border-top: 1px solid rgba(203, 213, 225, 0.6); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; font-variant-numeric: tabular-nums;">
                         <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700;">
                             <span>TOTAL A COBRAR:</span>
-                            <span>Q{{ number_format($this->cartTotal, 2) }}</span>
+                            <span style="color: #386DC3;">Q{{ number_format($this->cartTotal, 2) }}</span>
                         </div>
                         @if ($paymentMode === 'efectivo' || $paymentMode === 'mixto')
-                            <div style="display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: 700; color: #16a34a;">
+                            <div style="display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: 700; color: #10B981;">
                                 <span>Vuelto / Cambio:</span>
                                 <span>Q{{ number_format($this->changeGiven, 2) }}</span>
                             </div>
@@ -454,31 +466,34 @@
 
     {{-- Alertas sonoras Web Audio API para lector de código de barras (éxito vs error) --}}
     <script>
-        window.addEventListener('pos-beep', (event) => {
-            try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.connect(gain);
-                gain.connect(ctx.destination);
+        if (! window.__azurPosBeepRegistered) {
+            window.__azurPosBeepRegistered = true;
+            window.addEventListener('pos-beep', (event) => {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
 
-                if (event.detail?.type === 'error') {
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(220, ctx.currentTime);
-                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.22);
-                } else {
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(880, ctx.currentTime);
-                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-                    osc.start();
-                    osc.stop(ctx.currentTime + 0.09);
-                }
-            } catch (e) {}
+                    if (event.detail?.type === 'error') {
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(220, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.22);
+                    } else {
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(880, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.09);
+                    }
+                } catch (e) {}
 
-            const input = document.getElementById('pos-barcode-input');
-            if (input) input.focus();
-        });
+                const input = document.getElementById('pos-barcode-input');
+                if (input) input.focus();
+            });
+        }
     </script>
 </x-filament-panels::page>
