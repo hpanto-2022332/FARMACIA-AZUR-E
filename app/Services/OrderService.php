@@ -299,8 +299,8 @@ class OrderService
             return $order;
         });
 
-        // Certificación FEL resiliente: corre fuera del lock de inventario para no bloquear la caja.
-        $emitFel = $payload['emit_fel'] ?? true;
+        // Certificación FEL resiliente (solo activa cuando FEL_ENABLED=true o se solicita explícitamente).
+        $emitFel = (bool) ($payload['emit_fel'] ?? config('fel.enabled', false));
         if ($emitFel) {
             $this->felService->certifyOrder(
                 order: $order,

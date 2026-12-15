@@ -29,13 +29,23 @@ class OrderResource extends Resource
 
     protected static string | UnitEnum | null $navigationGroup = 'Ventas y Caja (POS)';
 
-    protected static ?string $navigationLabel = 'Historial de Ventas y Anulaciones';
+    protected static ?string $navigationLabel = 'Registro Interno de Ventas';
 
     protected static ?string $modelLabel = 'Venta / Orden';
 
-    protected static ?string $pluralModelLabel = 'Ventas y Órdenes';
+    protected static ?string $pluralModelLabel = 'Registro Interno de Ventas';
 
     protected static ?int $navigationSort = 2;
+
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->canViewInternalSales() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
 
     public static function canCreate(): bool
     {

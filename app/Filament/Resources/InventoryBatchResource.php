@@ -98,7 +98,7 @@ class InventoryBatchResource extends Resource
 
         $user = auth()->user();
 
-        if ($user && ! $user->isSuperAdmin()) {
+        if ($user && ! $user->hasGlobalBranchAccess()) {
             $query->where('branch_id', $user->branch_id);
         }
 
@@ -108,7 +108,7 @@ class InventoryBatchResource extends Resource
     public static function form(Schema $schema): Schema
     {
         $user = auth()->user();
-        $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $hasGlobalAccess = $user?->hasGlobalBranchAccess() ?? false;
 
         return $schema
             ->components([
@@ -173,7 +173,7 @@ class InventoryBatchResource extends Resource
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
                     ->default($user?->branch_id)
-                    ->disabled(! $isSuperAdmin)
+                    ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
                     ->required(),
                 Select::make('product_id')
@@ -293,7 +293,7 @@ class InventoryBatchResource extends Resource
                 SelectFilter::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false),
+                    ->visible(fn (): bool => auth()->user()?->hasGlobalBranchAccess() ?? false),
                 SelectFilter::make('expiration_window')
                     ->label('Alerta de vencimiento')
                     ->options([

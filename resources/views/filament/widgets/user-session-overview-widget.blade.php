@@ -36,6 +36,17 @@
                     Ir a Caja (POS)
                 </x-filament::button>
 
+                @if ($profileUrl)
+                    <x-filament::button
+                        tag="a"
+                        href="{{ $profileUrl }}"
+                        color="info"
+                        size="sm"
+                    >
+                        Mi perfil / Contraseña
+                    </x-filament::button>
+                @endif
+
                 <form action="{{ $logoutUrl }}" method="post" style="margin: 0;">
                     @csrf
                     <x-filament::button

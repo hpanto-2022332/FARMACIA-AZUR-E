@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\CashSession;
+use App\Models\Invoice;
+use App\Models\Order;
 use App\Models\OrderPayment;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -153,6 +155,87 @@ class CashSessionService
 
             return $lockedSession->fresh(['branch', 'user', 'movements']);
         });
+    }
+
+    /**
+     * Genera el resumen completo de ventas, métodos de pago, FEL y movimientos
+     * para imprimir el Corte Z de un turno o exportarlo a Excel.
+     *
+     * @return array<string, mixed>
+     */
+    public function buildSessionSummary(CashSession $session): array
+    {
+        $session->loadMissing(['branch', 'user', 'movements']);
+
+        $completedOrders = Order::query()
+            ->where('cash_session_id', $session->id)
+            ->where('order_status', 'completado');
+
+        $voidedOrders = Order::query()
+            ->where('cash_session_id', $session->id)
+            ->where('order_status', 'anulado');
+
+        $ordersCount = (clone $completedOrders)->count();
+        $voidedOrdersCount = (clone $voidedOrders)->count();
+        $grossSales = round((float) (clone $completedOrders)->sum('total'), 2);
+        $voidedSales = round((float) (clone $voidedOrders)->sum('total'), 2);
+        $netSales = $grossSales;
+
+        $paymentTotals = OrderPayment::query()
+            ->selectRaw('payment_method, SUM(amount) as total_amount')
+            ->whereHas('order', function ($query) use ($session): void {
+                $query->where('cash_session_id', $session->id)
+                    ->where('order_status', 'completado');
+            })
+            ->groupBy('payment_method')
+            ->pluck('total_amount', 'payment_method');
+
+        $cashReceived = round((float) ($paymentTotals['efectivo'] ?? 0), 2);
+        $changeGiven = round((float) (clone $completedOrders)->sum('change_given'), 2);
+        $cashNet = round($cashReceived - $changeGiven, 2);
+        $cardSales = round((float) ($paymentTotals['tarjeta_pos'] ?? 0), 2);
+        $transferSales = round((float) ($paymentTotals['transferencia'] ?? 0), 2);
+
+        $movements = $session->movements()
+            ->with('user')
+            ->orderBy('created_at')
+            ->get();
+
+        $ingresosTotal = round((float) $movements->where('type', 'ingreso')->sum('amount'), 2);
+        $retirosTotal = round((float) $movements->where('type', 'retiro')->sum('amount'), 2);
+
+        $openingAmount = round((float) $session->opening_amount, 2);
+        $expectedCash = $session->status === 'cerrada' && $session->expected_cash !== null
+            ? round((float) $session->expected_cash, 2)
+            : $this->calculateExpectedCash($session);
+
+        $felCounts = Invoice::query()
+            ->selectRaw('fel_status, COUNT(*) as qty')
+            ->whereHas('order', fn ($q) => $q->where('cash_session_id', $session->id))
+            ->groupBy('fel_status')
+            ->pluck('qty', 'fel_status');
+
+        return [
+            'orders_count' => $ordersCount,
+            'voided_orders_count' => $voidedOrdersCount,
+            'gross_sales' => $grossSales,
+            'voided_sales' => $voidedSales,
+            'net_sales' => $netSales,
+            'cash_received' => $cashReceived,
+            'change_given' => $changeGiven,
+            'cash_net' => $cashNet,
+            'card_sales' => $cardSales,
+            'transfer_sales' => $transferSales,
+            'ingresos_total' => $ingresosTotal,
+            'retiros_total' => $retirosTotal,
+            'movements' => $movements,
+            'opening_amount' => $openingAmount,
+            'expected_cash' => $expectedCash,
+            'counted_cash' => $session->counted_cash !== null ? round((float) $session->counted_cash, 2) : null,
+            'difference' => $session->difference !== null ? round((float) $session->difference, 2) : null,
+            'fel_certified_count' => (int) ($felCounts['certified'] ?? 0),
+            'fel_cancelled_count' => (int) ($felCounts['cancelled'] ?? 0),
+        ];
     }
 }
 

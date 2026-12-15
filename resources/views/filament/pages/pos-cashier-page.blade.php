@@ -47,7 +47,7 @@
                     </div>
 
                     <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-                        @if (auth()->user()?->isSuperAdmin())
+                        @if ($this->hasGlobalBranchAccess)
                             <select
                                 wire:model.live="branchId"
                                 style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent;"
@@ -138,8 +138,8 @@
                     </div>
                 @endif
 
-                {{-- Bloque 4: Último Comprobante Térmico --}}
-                @if ($lastCompletedOrderId)
+                {{-- Bloque 4: Último Comprobante Térmico (exclusivo Super Admin) --}}
+                @if ($lastCompletedOrderId && $this->canViewInternalTicket)
                     <div style="border: 1px solid rgba(56, 109, 195, 0.4); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
                         <div>
                             <div style="font-size: 0.8rem; font-weight: 700;">Último Comprobante Emitido</div>
@@ -156,6 +156,38 @@
                                 size="sm"
                             >
                                 Imprimir Ticket {{ $lastOrderNumber }}
+                            </x-filament::button>
+                        </div>
+                    </div>
+                @endif
+
+                {{-- Bloque 5: Último Corte Z de Cierre de Turno --}}
+                @if ($lastClosedSessionId)
+                    <div style="border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.06); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
+                        <div>
+                            <div style="font-size: 0.8rem; font-weight: 700;">Corte Z de Turno #{{ $lastClosedSessionId }}</div>
+                            <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
+                                Imprime el Corte Z en formato 80 mm para firma o descárgalo en Excel con logotipo.
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                            <x-filament::button
+                                tag="a"
+                                href="{{ route('pos.cash-sessions.corte-z', $lastClosedSessionId) }}"
+                                target="_blank"
+                                color="primary"
+                                size="sm"
+                            >
+                                Imprimir Corte Z
+                            </x-filament::button>
+                            <x-filament::button
+                                tag="a"
+                                href="{{ route('pos.cash-sessions.excel', $lastClosedSessionId) }}"
+                                target="_blank"
+                                color="success"
+                                size="sm"
+                            >
+                                Excel Corte Z
                             </x-filament::button>
                         </div>
                     </div>
@@ -190,7 +222,7 @@
                     <input
                         type="text"
                         wire:model.live.debounce.250ms="searchQuery"
-                        placeholder="Buscar por nombre comercial, principio activo, SKU o código..."
+                        placeholder="Buscar por nombre, principio activo, uso terapéutico, SKU o código..."
                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     />
 
@@ -210,6 +242,16 @@
                                     @if ($item['active_ingredient'])
                                         <div style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
                                             {{ $item['active_ingredient'] }}
+                                        </div>
+                                    @endif
+                                    @if ($item['therapeutic_use'] || $item['dosage_instructions'])
+                                        <div style="margin-top: 0.35rem; padding: 0.35rem 0.45rem; border-radius: 0.4rem; background: rgba(52, 154, 200, 0.08); border: 1px solid rgba(52, 154, 200, 0.25); font-size: 0.7rem; line-height: 1.3;">
+                                            @if ($item['therapeutic_use'])
+                                                <div><strong>Uso:</strong> {{ \Illuminate\Support\Str::limit($item['therapeutic_use'], 90) }}</div>
+                                            @endif
+                                            @if ($item['dosage_instructions'])
+                                                <div><strong>Dosis:</strong> {{ \Illuminate\Support\Str::limit($item['dosage_instructions'], 90) }}</div>
+                                            @endif
                                         </div>
                                     @endif
                                     @if ($item['requires_prescription'])
@@ -306,37 +348,43 @@
                         </div>
                     @endif
 
-                    {{-- Cliente (C/F o NIT con búsqueda FEL) --}}
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
-                        <div>
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">NIT o DPI/CUI (+ Enter)</label>
-                            <div style="display: flex; gap: 0.35rem;">
+                    {{-- Cliente / FEL: oculto mientras la farmacia factura manualmente (FEL_ENABLED=false) --}}
+                    @if ($this->isFelEnabled)
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem;">
+                            <div>
+                                <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">NIT o DPI/CUI (+ Enter)</label>
+                                <div style="display: flex; gap: 0.35rem;">
+                                    <input
+                                        type="text"
+                                        wire:model="customerNit"
+                                        wire:keydown.enter.prevent="lookupCustomerNit"
+                                        placeholder="CF o 12345678"
+                                        style="flex: 1; min-width: 0; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    />
+                                    <x-filament::button wire:click="lookupCustomerNit" size="xs" color="gray">
+                                        Buscar
+                                    </x-filament::button>
+                                </div>
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Nombre Fiscal / Receptor</label>
                                 <input
                                     type="text"
-                                    wire:model="customerNit"
-                                    wire:keydown.enter.prevent="lookupCustomerNit"
-                                    placeholder="CF o 12345678"
-                                    style="flex: 1; min-width: 0; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
+                                    wire:model="customerName"
+                                    placeholder="Consumidor Final"
+                                    style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                 />
-                                <x-filament::button wire:click="lookupCustomerNit" size="xs" color="gray">
-                                    Buscar
-                                </x-filament::button>
                             </div>
                         </div>
-                        <div>
-                            <label style="display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 0.2rem;">Nombre Fiscal / Receptor</label>
-                            <input
-                                type="text"
-                                wire:model="customerName"
-                                placeholder="Consumidor Final"
-                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
-                            />
-                        </div>
-                    </div>
 
-                    @if ($this->cartTotal >= (float) config('fel.cf_max_amount', 2500) && in_array(strtoupper(trim($customerNit)), ['', 'CF', 'C/F'], true))
-                        <div style="padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #ef4444; background: rgba(239, 68, 68, 0.12); color: #ef4444; font-size: 0.78rem; font-weight: 600;">
-                            Aviso SAT: Ventas iguales o mayores a Q{{ number_format((float) config('fel.cf_max_amount', 2500), 2) }} requieren NIT o DPI/CUI (no se permite CF).
+                        @if ($this->cartTotal >= (float) config('fel.cf_max_amount', 2500) && in_array(strtoupper(trim($customerNit)), ['', 'CF', 'C/F'], true))
+                            <div style="padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid #ef4444; background: rgba(239, 68, 68, 0.12); color: #ef4444; font-size: 0.78rem; font-weight: 600;">
+                                Aviso SAT: Ventas iguales o mayores a Q{{ number_format((float) config('fel.cf_max_amount', 2500), 2) }} requieren NIT o DPI/CUI (no se permite CF).
+                            </div>
+                        @endif
+                    @else
+                        <div style="padding: 0.45rem 0.65rem; border-radius: 0.5rem; border: 1px solid rgba(56, 109, 195, 0.28); background: rgba(56, 109, 195, 0.06); font-size: 0.75rem; opacity: 0.9;">
+                            Modo registro interno de ventas (descuenta stock FEFO; la factura SAT se emite por separado).
                         </div>
                     @endif
 

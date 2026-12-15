@@ -96,7 +96,7 @@ class InventoryMovementResource extends Resource
 
         $user = auth()->user();
 
-        if ($user && ! $user->isSuperAdmin()) {
+        if ($user && ! $user->hasGlobalBranchAccess()) {
             $query->where('branch_id', $user->branch_id);
         }
 
@@ -147,7 +147,7 @@ class InventoryMovementResource extends Resource
                 SelectFilter::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false),
+                    ->visible(fn (): bool => auth()->user()?->hasGlobalBranchAccess() ?? false),
                 SelectFilter::make('type')
                     ->label('Tipo de movimiento')
                     ->options([

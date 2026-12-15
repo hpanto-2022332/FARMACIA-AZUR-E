@@ -114,4 +114,14 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Opciones de Correo Electrónico (Futuro SMTP Real)
+    |--------------------------------------------------------------------------
+    | Mientras no se configuren correos reales, la recuperación de contraseña
+    | y el 2FA por email permanecen desactivados (solo Super Admin restablece).
+    */
+    'email_password_reset_enabled' => (bool) env('AUTH_EMAIL_RESET_ENABLED', false),
+    'email_2fa_enabled' => (bool) env('AUTH_EMAIL_2FA_ENABLED', false),
+
 ];

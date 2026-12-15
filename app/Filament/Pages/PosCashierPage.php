@@ -80,11 +80,13 @@ class PosCashierPage extends Page
 
     public ?string $lastOrderNumber = null;
 
+    public ?int $lastClosedSessionId = null;
+
     public function mount(): void
     {
         $user = auth()->user();
 
-        if ($user && ! $user->isSuperAdmin()) {
+        if ($user && ! $user->hasGlobalBranchAccess()) {
             $this->branchId = $user->branch_id;
         } else {
             $this->branchId = Branch::query()->where('is_active', true)->orderBy('id')->value('id');
@@ -96,6 +98,25 @@ class PosCashierPage extends Page
         $this->cart = [];
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
+        $this->lastClosedSessionId = null;
+    }
+
+    #[Computed]
+    public function isFelEnabled(): bool
+    {
+        return (bool) config('fel.enabled', false);
+    }
+
+    #[Computed]
+    public function canViewInternalTicket(): bool
+    {
+        return auth()->user()?->canViewInternalSales() ?? false;
+    }
+
+    #[Computed]
+    public function hasGlobalBranchAccess(): bool
+    {
+        return auth()->user()?->hasGlobalBranchAccess() ?? false;
     }
 
     #[Computed]
@@ -135,6 +156,7 @@ class PosCashierPage extends Page
                 $query->where(function ($sub) use ($term): void {
                     $sub->where('name', 'like', "%{$term}%")
                         ->orWhere('active_ingredient', 'like', "%{$term}%")
+                        ->orWhere('therapeutic_use', 'like', "%{$term}%")
                         ->orWhere('sku', 'like', "%{$term}%")
                         ->orWhere('barcode', 'like', "%{$term}%")
                         ->orWhereHas('presentations', fn ($pq) => $pq->where('barcode', 'like', "%{$term}%"));
@@ -156,6 +178,9 @@ class PosCashierPage extends Page
                     'sku' => $product->sku,
                     'name' => $product->name,
                     'active_ingredient' => $product->active_ingredient,
+                    'pharmaceutical_form' => $product->pharmaceutical_form,
+                    'therapeutic_use' => $product->therapeutic_use,
+                    'dosage_instructions' => $product->dosage_instructions,
                     'requires_prescription' => (bool) $product->requires_prescription,
                     'stock_base' => $stockBase,
                     'stock_formatted' => $product->formatBaseUnits($stockBase),
@@ -426,6 +451,7 @@ class PosCashierPage extends Page
                 openingAmount: (float) ($this->openingCashAmount !== '' ? $this->openingCashAmount : 0),
             );
 
+            $this->lastClosedSessionId = null;
             unset($this->openSession);
 
             Notification::make()
@@ -490,6 +516,7 @@ class PosCashierPage extends Page
                 countedCash: (float) ($this->countedCashAmount !== '' ? $this->countedCashAmount : 0),
             );
 
+            $this->lastClosedSessionId = $closed->id;
             $this->countedCashAmount = '';
             unset($this->openSession);
 
@@ -544,14 +571,18 @@ class PosCashierPage extends Page
 
             $this->dispatch('pos-beep', type: 'success');
 
-            $invoice = $order->invoice;
-            $felText = ($invoice && $invoice->fel_status === 'certified')
-                ? "FEL: {$invoice->fel_serie}-{$invoice->fel_numero}"
-                : 'FEL pendiente/fallida (reintentar en Historial)';
+            if ($this->isFelEnabled) {
+                $invoice = $order->invoice;
+                $bodyText = ($invoice && $invoice->fel_status === 'certified')
+                    ? "FEL: {$invoice->fel_serie}-{$invoice->fel_numero}"
+                    : 'FEL pendiente/fallida (reintentar en Registro Interno)';
+            } else {
+                $bodyText = 'Stock FEFO descontado correctamente (registro interno).';
+            }
 
             Notification::make()
-                ->title("Venta {$order->order_number} completada (Q" . number_format((float) $order->total, 2) . ')')
-                ->body($felText)
+                ->title("Venta {$order->order_number} registrada (Q" . number_format((float) $order->total, 2) . ')')
+                ->body($bodyText)
                 ->success()
                 ->send();
         } catch (Throwable $exception) {

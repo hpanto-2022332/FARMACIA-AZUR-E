@@ -20,8 +20,10 @@ class BranchAndUserSeeder extends Seeder
 
         $roles = [
             'super_admin',
+            'supervisora',
             'encargado_sucursal',
             'farmaceutico',
+            'empleada',
             'cajero',
             'bodeguero',
         ];
@@ -38,10 +40,10 @@ class BranchAndUserSeeder extends Seeder
             ['code' => 'SUM-01'],
             [
                 'name' => 'Sucursal Sumpango',
-                'address' => 'Calzada Principal, Zona 1, Sumpango, Sacatepéquez',
-                'phone' => '7833-1010',
+                'address' => '0 calle 3-36 zona 4, Sumpango, Sacatepéquez',
+                'phone' => '+502 4796 7489',
                 'fel_establishment_code' => '1',
-                'fiscal_address' => 'Calzada Principal, Zona 1, Sumpango',
+                'fiscal_address' => '0 calle 3-36 zona 4, Sumpango',
                 'municipality' => 'Sumpango',
                 'department' => 'Sacatepéquez',
                 'is_active' => true,
@@ -52,10 +54,10 @@ class BranchAndUserSeeder extends Seeder
             ['code' => 'GUA-01'],
             [
                 'name' => 'Sucursal Ciudad de Guatemala',
-                'address' => '6a Avenida 10-45, Zona 10, Ciudad de Guatemala',
-                'phone' => '2360-2020',
+                'address' => '29 avenida 21-52, zona 5, Col. La Palmita, Ciudad de Guatemala',
+                'phone' => '+502 4796 7489',
                 'fel_establishment_code' => '2',
-                'fiscal_address' => '6a Avenida 10-45, Zona 10',
+                'fiscal_address' => '29 avenida 21-52, zona 5, Col. La Palmita',
                 'municipality' => 'Guatemala',
                 'department' => 'Guatemala',
                 'is_active' => true,
@@ -74,40 +76,47 @@ class BranchAndUserSeeder extends Seeder
         );
         $superAdmin->syncRoles(['super_admin']);
 
-        // 3. Usuarios encargados de cada sucursal
-        $encargadoSumpango = User::updateOrCreate(
-            ['email' => 'sumpango@farmacia-azure.com'],
-            [
-                'branch_id' => $sumpango->id,
-                'name' => 'Encargado Sumpango',
-                'password' => 'Sumpango123*',
-                'is_active' => true,
-            ]
-        );
-        $encargadoSumpango->syncRoles(['encargado_sucursal']);
+        // 3. 6 Usuarias Empleadas base (3 Sumpango, 3 Ciudad de Guatemala) con acceso a Caja y Bodega
+        $empleadas = [
+            ['email' => 'empleada1@farmacia-azure.com', 'name' => 'Empleada 1 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada2@farmacia-azure.com', 'name' => 'Empleada 2 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada3@farmacia-azure.com', 'name' => 'Empleada 3 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada4@farmacia-azure.com', 'name' => 'Empleada 4 (Guatemala)', 'branch_id' => $guatemala->id],
+            ['email' => 'empleada5@farmacia-azure.com', 'name' => 'Empleada 5 (Guatemala)', 'branch_id' => $guatemala->id],
+            ['email' => 'empleada6@farmacia-azure.com', 'name' => 'Empleada 6 (Guatemala)', 'branch_id' => $guatemala->id],
+        ];
 
-        $encargadoGuatemala = User::updateOrCreate(
-            ['email' => 'guatemala@farmacia-azure.com'],
-            [
-                'branch_id' => $guatemala->id,
-                'name' => 'Encargado Ciudad de Guatemala',
-                'password' => 'Guatemala123*',
-                'is_active' => true,
-            ]
-        );
-        $encargadoGuatemala->syncRoles(['encargado_sucursal']);
+        foreach ($empleadas as $row) {
+            $emp = User::updateOrCreate(
+                ['email' => $row['email']],
+                [
+                    'branch_id' => $row['branch_id'],
+                    'name' => $row['name'],
+                    'password' => 'Empleada123*',
+                    'is_active' => true,
+                ]
+            );
+            $emp->syncRoles(['empleada']);
+        }
 
-        // 4. Usuario Cajero de prueba en Sumpango (puede vender en POS, no anular ventas)
-        $cajeroSumpango = User::updateOrCreate(
-            ['email' => 'cajero.sumpango@farmacia-azure.com'],
-            [
-                'branch_id' => $sumpango->id,
-                'name' => 'Cajero Sumpango',
-                'password' => 'Cajero123*',
-                'is_active' => true,
-            ]
-        );
-        $cajeroSumpango->syncRoles(['cajero']);
+        // 6. 2 Supervisoras multi-sucursal (ambas sucursales, sin privilegios de Super Admin)
+        $supervisoras = [
+            ['email' => 'supervisora1@farmacia-azure.com', 'name' => 'Supervisora 1 (Ambas Sucursales)'],
+            ['email' => 'supervisora2@farmacia-azure.com', 'name' => 'Supervisora 2 (Ambas Sucursales)'],
+        ];
+
+        foreach ($supervisoras as $supRow) {
+            $sup = User::updateOrCreate(
+                ['email' => $supRow['email']],
+                [
+                    'branch_id' => null,
+                    'name' => $supRow['name'],
+                    'password' => 'Supervisora123*',
+                    'is_active' => true,
+                ]
+            );
+            $sup->syncRoles(['supervisora']);
+        }
     }
 }
 

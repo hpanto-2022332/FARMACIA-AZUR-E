@@ -55,35 +55,67 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
     }
 
     /**
-     * Indica si el usuario tiene visibilidad global de todas las sucursales.
+     * Indica si el usuario es Super Administrador con privilegios totales.
      */
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole('super_admin') || is_null($this->branch_id);
+        return $this->hasRole('super_admin');
     }
 
     /**
-     * Regla de negocio: solo el Administrador o Encargado de Sucursal pueden anular ventas.
+     * Indica si el usuario tiene acceso operativo a ambas sucursales (Super Admin o Supervisora).
+     */
+    public function hasGlobalBranchAccess(): bool
+    {
+        return $this->isSuperAdmin() || $this->hasRole('supervisora') || is_null($this->branch_id);
+    }
+
+    /**
+     * Regla de negocio: solo el Super Admin puede anular ventas en el registro interno.
      */
     public function canVoidSales(): bool
     {
-        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'encargado_sucursal']);
+        return $this->isSuperAdmin();
     }
 
     /**
-     * Determina si el usuario puede crear o modificar categorías, laboratorios y productos.
+     * Determina si el usuario puede consultar y administrar categorías, laboratorios y productos.
      */
     public function canManageCatalog(): bool
     {
-        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'encargado_sucursal', 'farmaceutico', 'bodeguero']);
+        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'supervisora', 'encargado_sucursal', 'farmaceutico', 'bodeguero', 'empleada', 'cajero']);
     }
 
     /**
-     * Determina si el usuario puede gestionar lotes, kardex y traslados de inventario.
+     * Determina si el usuario puede gestionar bodega (lotes, kardex y traslados entre sucursales).
      */
     public function canManageInventory(): bool
     {
-        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'encargado_sucursal', 'farmaceutico', 'bodeguero']);
+        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'supervisora', 'encargado_sucursal', 'farmaceutico', 'bodeguero', 'empleada', 'cajero']);
+    }
+
+    /**
+     * Determina si el usuario puede importar y parametrizar inventario masivo desde Excel.
+     */
+    public function canImportInventoryExcel(): bool
+    {
+        return $this->isSuperAdmin() || $this->hasAnyRole(['super_admin', 'supervisora', 'encargado_sucursal']);
+    }
+
+    /**
+     * Registro interno de ventas y tickets: reservado exclusivamente al Super Admin.
+     */
+    public function canViewInternalSales(): bool
+    {
+        return $this->isSuperAdmin();
+    }
+
+    /**
+     * Cierres mensuales y reportes contables consolidados: exclusivo de Super Admin.
+     */
+    public function canViewAccounting(): bool
+    {
+        return $this->isSuperAdmin();
     }
 
     /**

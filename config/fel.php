@@ -5,10 +5,12 @@ return [
     |--------------------------------------------------------------------------
     | Configuración de Facturación Electrónica en Línea (FEL - SAT Guatemala)
     |--------------------------------------------------------------------------
-    | Usa "fake" en desarrollo local o pruebas sin certificador contratado.
-    | Cuando la farmacia contrate un certificador (infile, digifact, etc.),
-    | solo se cambia FEL_PROVIDER y sus credenciales en el archivo .env / Railway.
+    | Por defecto "enabled" es false para operar solo como registro interno de
+    | ventas mientras la farmacia factura manualmente. Al contratar certificador
+    | solo activa FEL_ENABLED=true y configura FEL_PROVIDER y credenciales.
     */
+    'enabled' => (bool) env('FEL_ENABLED', false),
+
     'provider' => env('FEL_PROVIDER', 'fake'),
 
     // Tipo de DTE predeterminado: 'FACT' (Régimen General con IVA 12%) o 'FPEQ' (Pequeño Contribuyente).

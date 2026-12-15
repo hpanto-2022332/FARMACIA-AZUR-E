@@ -9,14 +9,14 @@ use Illuminate\View\View;
 class PosReceiptController extends Controller
 {
     /**
-     * Muestra el comprobante interno de venta en formato térmico de 80 mm.
+     * Muestra el comprobante interno de venta en formato térmico de 80 mm (solo Super Admin).
      */
     public function show(Request $request, Order $order): View
     {
         $user = $request->user();
 
-        if (! $user || (! $user->isSuperAdmin() && (int) $user->branch_id !== (int) $order->branch_id)) {
-            abort(403, 'No tienes permiso para ver comprobantes de otra sucursal.');
+        if (! $user || ! $user->canViewInternalSales()) {
+            abort(403, 'El registro interno y ticket de ventas es exclusivo del Super Administrador.');
         }
 
         $order->load(['branch', 'cashier', 'customer', 'payments', 'invoice', 'items.product', 'items.presentation', 'items.inventoryBatch']);

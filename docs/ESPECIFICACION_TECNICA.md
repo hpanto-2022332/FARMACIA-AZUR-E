@@ -1,152 +1,90 @@
-# Especificación Técnica: Sistema de Inventario, POS, FEL y Tienda en Línea — Farmacia AZUR-E
+# Especificación Técnica: Sistema de Inventario, POS y Cierres — Farmacia AZUR-E S.A.
 
-> **Propósito de este documento:** Servir como guía maestra y contexto técnico para el desarrollo paso a paso en **Antigravity IDE**. El proyecto se construirá por fases, priorizando código limpio, modular y seguro.
+> **Propósito de este documento:** Guía maestra y documentación técnica real del sistema de **Farmacia AZUR-E S.A.**, reflejando exactamente los módulos activos en operación y los módulos reservados en código para futuras etapas de expansión.
 
-## 1. Descripción General del Proyecto
+## 1. Descripción General y Alcance Activo
 
-Sistema web integral desarrollado en **Laravel** para **Farmacia AZUR-E**, operando con **2 sucursales** en Guatemala:
+Sistema web integral desarrollado en **Laravel 13 + FilamentPHP v5 + Livewire** para **Farmacia AZUR-E S.A.**, operando con **2 sucursales** en Guatemala:
 
-1. **Sucursal Sumpango**
-2. **Sucursal Ciudad de Guatemala**
+1. **Sucursal Sumpango (`SUM-01`)**
+2. **Sucursal Ciudad de Guatemala (`GUA-01`)**
 
-El sistema se divide en tres áreas dentro de un mismo repositorio:
+### Módulos Activos Hoy
+* **Panel Administrativo, Catálogo y Bodega (Activo):**
+  * Control de **2 sucursales**, **6 empleadas** (3 en Sumpango, 3 en Ciudad de Guatemala) y **2 supervisoras** multi-sucursal.
+  * Catálogo farmacéutico con **forma farmacéutica** (`tableta`, `capsula`, `polvo_sobre`, `jarabe`, `crema`, `inyectable`, `gotas`, `otro`), **uso terapéutico** (*¿Para qué sirve?*), **dosis recomendada**, **parámetros extra en JSON (`extra_attributes`)** y presentaciones fraccionadas automáticas:
+    * **Tabletas / Cápsulas:** `Unidad`, `Medio Blíster`, `Blíster`, `Caja`.
+    * **Polvo / Sobres:** `Sobre (Unidad)`, `Caja`.
+  * **Importador Parametrizable de Google Sheets / Excel por Sucursal (`.xlsx` / `.csv`):**
+    * Cada sucursal (**Sumpango** y **Ciudad de Guatemala**) posee su propio enlace de **Google Sheets** (`branches.google_sheet_url`) y su propio inventario aislado (`branch_products` + `inventory_batches`).
+    * La columna de marca/fabricante se parametriza como **Casa Farmacéutica** (antes *Laboratorios*), y toda columna adicional del Excel/Sheet queda guardada en `extra_attributes` JSON por producto y por sucursal.
+  * **Respaldos (Backups) y Restauración:** Antes de cada importación se genera un backup automático en `inventory_backups` (`storage/app/private/backups/*.json`), además de backups manuales descargables y restauración protegida para **Super Admin**.
+  * Inventario por lotes con vencimientos **FEFO**, alertas de stock bajo / caducidad (30, 60 y 90 días) y **Kardex inmutable**.
+* **Caja / Punto de Venta Interno (Activo — modo registro rápido):**
+  * Registro ágil de ventas internas (descuento automático FEFO + Kardex + arqueo ciego de caja) **sin emitir factura FEL en línea todavía** (`FEL_ENABLED=false`, mientras la farmacia factura manualmente).
+  * Buscador por código de barras USB, nombre, principio activo o **uso terapéutico**, mostrando uso y dosis directamente en mostrador.
+  * **Privacidad contable:** El **Registro Interno de Ventas** (`/admin/orders`) y los **tickets internos** (`/admin/pos/orders/{id}/receipt`) son visibles **únicamente para el Super Admin**.
+* **Cierres Contables y Exportación Excel con Logotipo (Activo):**
+  * **Corte Z de Turno:** Ticket imprimible de 80 mm y archivo `.xlsx` con el logotipo de Farmacia AZUR-E S.A.
+  * **Cierre Mensual Contable (solo Super Admin):** Snapshot inmutable en `monthly_closings` + libro Excel `.xlsx` de 3 pestañas (`Resumen Contable`, `Libro de Ventas FEL`, `Cortes de Caja`) con logotipo corporativo incrustado.
+* **Identidad Visual Oficial (Brand Book AZUR-E S.A.):**
+  * Favicon SVG en pestañas del navegador, logotipos `logo-light.svg`, `logo-dark.svg`, `logo-ticket.svg` (térmico 80 mm) y `logo-excel.png`, paleta oficial (`#386DC3`, `#349AC8`, `#03C5CC`, `#6258C4`), tipografías `Outfit` y `Plus Jakarta Sans`, y degradado corporativo en login, portal `/` y avatar.
 
-* **Panel Administrativo e Inventario (Fase 1 - Activo):** Gestión de usuarios, roles, catálogo de medicamentos con múltiples presentaciones (caja, blíster, unidad), control de inventario en unidades mínimas por sucursal, lotes, fechas de vencimiento, Kardex y traslados entre sucursales.
-* **Vista de Ventas en Mostrador / POS y Facturación FEL (Fase 2 - Activo):** Punto de venta rápido para cajeros con lectura de código de barras USB, venta de productos individuales/fraccionados, cobros normales (efectivo, tarjeta en POS físico, transferencia y pago mixto), descuento automático FEFO, impresión de ticket térmico (80 mm), arqueo ciego de caja, control de anulaciones e integración desacoplada con **FEL (SAT)** mediante Certificador autorizado.
-* **Tienda en Línea Pública (Fase 3 - Futura expansión / Pendiente de Brand Book):** Catálogo estilo supermercado *mobile-first* e instalable como PWA (búsqueda rápida, categorías, carrito de compras y pedidos con envío a domicilio o retiro en tienda según el stock real de cada sucursal y presentaciones habilitadas para venta web).
+### Módulos Reservados para Expansión Futura (Controlados por Feature Flags)
+La arquitectura de base de datos, servicios y vistas ya deja preparada la lógica para activar sin reescribir el sistema cuando la empresa lo solicite:
 
-## 2. Stack Tecnológico y Entorno Local
+| Variable `.env` | Estado Actual | Módulo Reservado para el Futuro |
+|---|---|---|
+| `TRANSFERS_ENABLED` | `false` | **Envíos y Traslados entre Sucursales** (oculto para empleadas, supervisoras y dashboard) |
+| `ONLINE_STORE_ENABLED` | `false` | **Tienda en Línea Pública (Fase 3 / PWA)** y campo `sell_online` en presentaciones |
+| `FEL_ENABLED` | `false` | **Facturación Electrónica FEL (SAT Guatemala)** en vivo (arquitectura `FelProviderInterface` lista) |
+| `AUTH_EMAIL_RESET_ENABLED` | `false` | **Recuperación de contraseña por correo SMTP** (hoy restablece solo Super Admin) |
+| `AUTH_EMAIL_2FA_ENABLED` | `false` | **Verificación en 2 pasos (2FA) por correo SMTP** |
 
-El entorno de desarrollo local en Windows cuenta con **PHP, Composer, MySQL 8.0 (Workbench)** y Laravel conectado a la base de datos `farmacia_azur_e`.
+## 2. Stack Tecnológico y Entorno
 
-* **Backend:** PHP 8.2+ / Laravel (última versión estable).
-* **Base de Datos:** MySQL 8.0 (`farmacia_azur_e`).
-* **Panel Administrativo:** **FilamentPHP** para CRUDs, tablas, filtros y reportes internos.
-* **Roles y Permisos:** `spatie/laravel-permission` (integrable con Filament Shield).
-* **Interactividad (POS y Tienda):** Livewire + Tailwind CSS + Blade (preparado para inyectar colores y tipografías del *Brand Book* cuando sea entregado).
-* **Control de Versiones:** Git / GitHub (repositorio privado con ramas `main` y `develop`).
-* **Despliegue / Producción:** Railway (con MySQL administrado) + Cloudflare R2 para archivos (fotos de productos, recetas y respaldos XML/PDF de FEL).
+* **Backend:** PHP 8.3+ / Laravel 13
+* **Base de Datos:** MySQL 8.0 (`farmacia_azur_e`)
+* **Panel Administrativo:** FilamentPHP v5 (con modo **SPA** activo y `BCRYPT_ROUNDS=10`)
+* **Roles y Permisos:** `spatie/laravel-permission`
+* **Generación y lectura Excel (`.xlsx`):** `App\Support\XlsxWorkbookBuilder` y `App\Support\SpreadsheetReader` en PHP puro con `ZipArchive` (sin dependencia de `ext-gd`)
+* **Despliegue / Producción:** GitHub (`develop` / `main`) + Railway (MySQL administrado)
 
-## 3. Reglas de Negocio y Seguridad (Obligatorias)
+## 3. Reglas de Negocio y Roles de Usuario
 
-1. **Encapsulamiento de Usuarios Internos:**
-   * **NO** existe registro público para el panel administrativo ni para el POS.
-   * Únicamente el usuario con rol **Administrador (Super Admin)** puede crear, editar, asignar sucursal o desactivar cuentas de empleados.
-   * Separación estricta de tablas: el personal interno vive en `users` y los compradores de la tienda en línea vivirán en `customers`.
+1. **Encapsulamiento y Gestión de Contraseñas:**
+   * **NO** existe registro público. Solo el **Super Admin** crea cuentas, cambia correos de acceso o asigna sucursal/rol.
+   * **Auto-servicio de perfil:** Cualquier usuario autenticado puede editar su **nombre visible** y cambiar su propia **contraseña** en `/admin/profile` (el correo de acceso queda bloqueado para no-admin).
+   * **Olvido de contraseña:** Sin SMTP real aún (`AUTH_EMAIL_RESET_ENABLED=false`), en el login se indica solicitar al **Super Admin**, quien restablece la contraseña en **1 clic** desde `Usuarios y Roles` (`Cambiar contraseña`).
 
-2. **Control de Acceso por Sucursal:**
-   * El **Super Admin** (`branch_id = null`) tiene visibilidad global de Sumpango y Ciudad de Guatemala.
-   * Los roles operativos (Farmacéutico, Cajero, Bodeguero, Encargado de Sucursal) pertenecen a una sucursal específica y solo pueden vender o gestionar el inventario de su propia sucursal.
+2. **Matriz de Roles y Accesos:**
+   * **`super_admin` (Administrador General — `branch_id = null`):** Acceso total a ambas sucursales, Usuarios y Roles, Sucursales, **Registro Interno de Ventas**, **Tickets internos**, **Cierre Mensual Contable**, Bodega, Importador Excel y Caja.
+   * **`supervisora` (2 cuentas — `branch_id = null`):** Acceso operativo a **ambas sucursales** (Sumpango y Ciudad de Guatemala) en **Caja (POS)**, **Turnos / Corte Z**, **Catálogo** (Productos, Categorías, Laboratorios), **Bodega** (Lotes FEFO, Kardex) e **Importador Excel**. **Sin beneficios de Super Admin:** no ve Registro Interno de Ventas, Tickets, Cierre Mensual, Usuarios, Sucursales ni módulos futuros (`Traslados` / `Envíos` / `FEL`).
+   * **`empleada` (6 cuentas: 3 Sumpango, 3 Ciudad de Guatemala):** Acceso limitado a **su sucursal asignada** para operar **Caja (POS)**, **Turnos / Corte Z**, **Catálogo** y **Bodega** (Lotes FEFO y Kardex). No ve Registro Interno de Ventas, Tickets, Importador Excel masivo, Cierre Mensual, Usuarios ni Sucursales.
 
-3. **Inventario en Unidades Mínimas y Venta Fraccionada (Caja / Blíster / Unidad):**
-   * El stock **nunca** se guarda con decimales ni como una columna numérica simple en `products`.
-   * Toda cantidad en `inventory_batches` se almacena siempre como **número entero en la unidad mínima vendible** (ej. pastillas, sobres, cápsulas o frascos si no se fracciona).
-   * Cada producto tiene una o más filas en `product_presentations` indicando su factor de conversión (`units_per_pack`), su propio precio de venta, su código de barras y si está habilitada para la tienda en línea (`sell_online`).
-   * **Entradas de bodega:** El usuario puede ingresar stock seleccionando una presentación (ej. *"5 Cajas"*); el sistema multiplica automáticamente `cantidad × units_per_pack` antes de sumar al lote.
-   * **Visualización amigable:** En el panel administrativo, el stock total debe mostrarse desglosado según las presentaciones del producto (ej. `2 cajas, 3 blísters y 4 u. (234 total)`).
+3. **Inventario en Unidades Mínimas, FEFO y Kardex:**
+   * Todo stock en `inventory_batches` se guarda como **entero en unidad mínima base** (`Tableta`, `Cápsula`, `Sobre`, `Frasco`, etc.).
+   * Descuento estricto **FEFO** (*First Expired, First Out*) dentro de `DB::transaction()` con `lockForUpdate()`, generando movimiento inmutable en `inventory_movements`.
 
-4. **Lotes, Vencimiento (FEFO) y Auditoría Total (Kardex):**
-   * Se aplica el principio **FEFO** (*First Expired, First Out* / Primero en vencer, primero en salir) al descontar unidades de `inventory_batches`.
-   * Toda entrada, salida, venta en mostrador, venta en línea, anulación, ajuste o traslado debe generar automáticamente un registro inmutable en `inventory_movements`.
-   * Toda operación que modifique cantidades de inventario debe ejecutarse dentro de `DB::transaction()` utilizando bloqueos pesimistas (`lockForUpdate()`) para evitar inconsistencias o stock negativo.
+4. **Facturación FEL Desacoplada (Preparada para Futuro):**
+   * `App\Contracts\FelProviderInterface` + `FakeFelProvider` + `App\Services\FelService` y tabla `invoices` permanecen listos. Mientras `FEL_ENABLED=false`, las ventas no invocan certificador ni exigen NIT en Caja.
 
-5. **Reglas de Ventas en Mostrador (POS) y Hardware:**
-   * **Lector de código de barras (USB HID):** Búsqueda instantánea por `barcode` (buscando primero en `product_presentations` y como respaldo en `products.sku`) al recibir `Enter`. Debe mantener *auto-focus* permanente en el input, agrupar escaneos repetidos (`+1`) y reproducir alertas de sonido (éxito vs. error/sin stock).
-   * **Venta rápida y fraccionada:** Permite elegir al instante entre Unidad, Blíster o Caja desde el buscador o carrito, y vender a **Consumidor Final (C/F)** sin obligar a registrar cliente.
-   * **Cobros normales (sin pasarela bancaria):**
-     * **Efectivo:** Botones rápidos (`Q20`, `Q50`, `Q100`, `Q200`, `Exacto`) y cálculo visible de vuelto.
-     * **Tarjeta (POS físico externo):** Registro del método con campo opcional para número de autorización/váucher.
-     * **Transferencia:** Campo opcional para número de boleta/referencia.
-     * **Pago mixto:** Permite dividir el total de una venta entre dos o más métodos (ej. parte en efectivo y parte con tarjeta) mediante la tabla `order_payments`.
-   * **Impresión y gaveta:** Vista de ticket térmico de **80 mm** pensada para impresión directa con Chrome en modo `--kiosk --kiosk-printing` (la gaveta RJ11 se abre automáticamente por pulso de la impresora térmica).
-   * **Control de caja (Arqueo ciego):** Apertura de turno con fondo inicial, registro de retiros/egresos menores de caja y cierre ciego donde el cajero ingresa el efectivo contado sin ver el saldo esperado; el sistema calcula automáticamente sobrantes o faltantes.
-   * **Anulaciones:** Restringidas a **Administrador** o **Encargado de Sucursal**; devuelven automáticamente las `units_deducted` al lote original y registran movimiento `devolucion` en el Kardex.
+## 4. Esquema Principal de Base de Datos
 
-6. **Reglas de Facturación Electrónica en Línea (FEL - SAT Guatemala):**
-   * **Arquitectura desacoplada (Adapter/Provider):** La comunicación con el Certificador autorizado (Infile, Digifact, Megaprint, etc.) debe implementarse detrás de una interfaz `App\Contracts\FelProviderInterface` (`certifyOrder()`, `cancelInvoice()`, `emitCreditNote()`, `lookupNit()`) consumida por `App\Services\FelService`. Esto permite cambiar de certificador o usar un proveedor `FakeFelProvider` (Sandbox/pruebas locales) sin tocar el POS ni la tienda.
-   * **Establecimientos por sucursal:** Cada sucursal en `branches` guarda su `fel_establishment_code` (número de establecimiento ante SAT) y dirección fiscal exacta para emitir DTEs separados para Sumpango y Ciudad de Guatemala.
-   * **Régimen tributario configurable:** Soportar configuración en `.env` o tabla de ajustes para régimen **General (`FACT` con IVA 12%)** o **Pequeño Contribuyente (`FPEQ` sin desglose de IVA)**.
-   * **Consulta de NIT/CUI:** En el POS, al ingresar un NIT o DPI/CUI y presionar `Enter`, consultar la API del certificador para autocompletar el nombre fiscal; por defecto usar `CF` / `Consumidor Final` (respetando el monto máximo legal vigente para `CF`).
-   * **Resiliencia e Idempotencia (no trabar la caja):**
-     1. Primero se guarda la venta y se descuenta el inventario en `OrderService` dentro de `DB::transaction()`.
-     2. Luego se invoca `FelService` enviando un `idempotency_key` único por orden (ej. `AZURE-ORD-1045`) para evitar facturas duplicadas ante dobles clics o lentitud de red.
-     3. Si la SAT o el internet fallan al momento de cobrar, la venta queda registrada con `fel_status = 'failed'` y el sistema permite **Reintentar certificar** manualmente o mediante un Job en cola.
-   * **Anulaciones y Notas de Crédito:** Al anular una venta ya certificada, se debe invocar la anulación FEL con el `fel_uuid` original. Para devoluciones parciales se contempla la emisión de Nota de Crédito (`NCRE`).
-   * **Ticket 80 mm con datos FEL:** Cuando una venta tenga factura certificada, el ticket térmico debe imprimir Serie, Número de DTE, Número de Autorización (`fel_uuid`), fecha/hora de certificación, NIT y nombre del receptor, y datos del Certificador.
+* **`branches`**: `id`, `name`, `code`, `address`, `phone`, `fel_establishment_code`, `fiscal_address`, `municipality`, `department`, `google_sheet_url`, `last_sheet_synced_at`, `is_active`, `timestamps`.
+* **`users`**: `id`, `branch_id` *(nullable)*, `name`, `email`, `password`, `is_active`, `has_email_authentication`, `timestamps` + roles `spatie/laravel-permission`.
+* **`categories`** / **`laboratories`** *(Mostrado en interfaz como **Casas Farmacéuticas**)*.
+* **`products`**: `id`, `category_id`, `laboratory_id`, `sku`, `barcode`, `name`, `slug`, `active_ingredient`, `base_unit_name`, `pharmaceutical_form`, `description`, `therapeutic_use`, `dosage_instructions`, `extra_attributes` *(JSON)*, `price`, `image_path`, `requires_prescription`, `min_stock_alert`, `is_active`, `timestamps`.
+* **`branch_products`**: `id`, `branch_id`, `product_id`, `is_available`, `shelf_location`, `extra_attributes` *(JSON específico de esa sucursal)*, `timestamps`.
+* **`product_presentations`**: `id`, `product_id`, `name`, `units_per_pack`, `barcode`, `price`, `is_default_pos`, `sell_online`, `is_active`, `timestamps`.
+* **`inventory_batches`** / **`inventory_movements`** (Kardex inmutable) / **`inventory_backups`** *(respaldos JSON automáticos y manuales)*.
+* **`stock_transfers`** / **`stock_transfer_items`** *(reservadas para `TRANSFERS_ENABLED=true`)*.
+* **`cash_sessions`** / **`cash_movements`**.
+* **`orders`** / **`order_items`** / **`order_payments`** / **`invoices`** *(registro interno + FEL futura)*.
+* **`monthly_closings`**: `id`, `branch_id` *(nullable)*, `year`, `month`, `closed_by`, `closed_at`, conteos de órdenes y DTE, totales (`gross_sales`, `voided_sales`, `net_sales`, `taxable_base`, `iva_amount`, `cash_sales`, `card_sales`, `transfer_sales`, `cash_ingresos`, `cash_retiros`, `cash_difference_total`), `notes`, `timestamps`.
+* **`customers`** / **`customer_addresses`** *(reservadas para FEL nominal y Fase 3 Tienda Online)*.
 
-## 4. Diseño de Base de Datos (Esquema Completo)
+## 5. Directrices para Futuras Etapas
 
-### Módulo A: Sucursales y Personal (Fase 1)
-
-* **`branches`**: `id`, `name`, `code` (único), `address`, `phone`, `fel_establishment_code` *(string, nullable — código de establecimiento SAT)*, `fiscal_address` *(nullable)*, `municipality` *(nullable)*, `department` *(nullable)*, `is_active`, `timestamps`.
-* **`users`**: `id`, `branch_id` *(nullable, FK -> branches)*, `name`, `email` (único), `password`, `is_active`, `has_email_authentication`, `timestamps`.
-* *Tablas de Spatie Laravel-Permission*: `roles`, `permissions`, `model_has_roles`, etc.
-
-### Módulo B: Catálogo de Productos y Presentaciones (Fase 1)
-
-* **`categories`**: `id`, `parent_id` *(nullable, FK -> categories)*, `name`, `slug` (único), `image_path` *(nullable)*, `is_active`, `timestamps`.
-* **`laboratories`**: `id`, `name` (único), `is_active`, `timestamps`.
-* **`products`**: `id`, `category_id` *(FK)*, `laboratory_id` *(nullable, FK)*, `sku` (único), `name`, `slug` (único), `active_ingredient` *(principio activo, indexado)*, `base_unit_name` *(ej. `Pastilla`, `Sobre`, `Frasco`, `Unidad`)*, `description` *(text, nullable)*, `image_path` *(nullable)*, `requires_prescription` (`boolean`, default `false`), `min_stock_alert` (`integer`, default `10` en unidades base), `is_active`, `timestamps`.
-* **`product_presentations`**: `id`, `product_id` *(FK -> products, cascade)*, `name` *(ej. `Unidad`, `Blíster x10`, `Caja x100`)*, `units_per_pack` (`integer`, default `1`, mínimo `1`), `barcode` *(nullable, único, indexado para POS)*, `price` (`decimal(10,2)`), `is_default_pos` (`boolean`, default `false`), `sell_online` (`boolean`, default `true`), `is_active` (`boolean`, default `true`), `timestamps`.
-
-### Módulo C: Inventario Multi-Sucursal y Kardex (Fase 1)
-
-* **`inventory_batches`**: `id`, `branch_id` *(FK)*, `product_id` *(FK)*, `batch_number`, `expiration_date` (`date`), `quantity` (`integer`, siempre en unidades base), `cost_price` (`decimal(10,4)` costo unitario base), `timestamps`.
-* **`inventory_movements`**: `id`, `branch_id` *(FK)*, `inventory_batch_id` *(FK)*, `user_id` *(FK)*, `type` (`enum`: `entrada`, `salida`, `venta`, `venta_pos`, `venta_online`, `devolucion`, `traslado_salida`, `traslado_entrada`, `ajuste`, `vencido`), `quantity` (`integer`, en unidades base), `notes` *(nullable)*, `reference_type` *(nullable)*, `reference_id` *(nullable)*, `timestamps`.
-* **`stock_transfers`**: `id`, `from_branch_id` *(FK)*, `to_branch_id` *(FK)*, `requested_by` *(FK -> users)*, `approved_by` *(nullable, FK -> users)*, `status` (`enum`: `pendiente`, `en_transito`, `recibido`, `cancelado`), `notes` *(nullable)*, `timestamps`.
-* **`stock_transfer_items`**: `id`, `stock_transfer_id` *(FK)*, `product_id` *(FK)*, `inventory_batch_id` *(FK)*, `quantity` (`integer`, en unidades base), `timestamps`.
-
-### Módulo D: Ventas en Mostrador (POS), Caja, Facturación FEL, Clientes y Pedidos Online (Fases 2 y 3)
-
-* **`customers`**: `id`, `name`, `email` *(nullable, único)*, `phone` *(nullable)*, `nit` *(nullable, default `'CF'`)*, `password` *(nullable)*, `timestamps`.
-* **`customer_addresses`**: `id`, `customer_id` *(FK)*, `branch_id` *(FK)*, `label`, `address_line`, `zone_or_municipality`, `reference` *(nullable)*, `timestamps`.
-* **`cash_sessions`**: `id`, `branch_id` *(FK)*, `user_id` *(FK -> cajero)*, `opened_at` (`timestamp`), `closed_at` (`timestamp, nullable`), `opening_amount` (`decimal(10,2)`), `expected_cash` (`decimal(10,2), nullable`), `counted_cash` (`decimal(10,2), nullable`), `difference` (`decimal(10,2), nullable`), `status` (`enum`: `abierta`, `cerrada`), `notes` *(nullable)*, `timestamps`.
-* **`cash_movements`** *(ingresos/retiros menores durante el turno)*: `id`, `cash_session_id` *(FK)*, `user_id` *(FK)*, `type` (`enum`: `ingreso`, `retiro`), `amount` (`decimal(10,2)`), `reason`, `timestamps`.
-* **`orders`**: `id`, `order_number` (único), `channel` (`enum`: `pos`, `online`), `branch_id` *(FK)*, `customer_id` *(nullable, FK -> null para C/F)*, `cashier_id` *(nullable, FK -> users)*, `cash_session_id` *(nullable, FK -> cash_sessions)*, `delivery_type` (`enum`: `in_store`, `delivery`, `pickup`), `customer_address_id` *(nullable, FK)*, `order_status` (`enum`: `pendiente`, `confirmado`, `preparando`, `en_camino`, `entregado`, `completado`, `anulado`, `cancelado`), `subtotal` (`decimal(10,2)`), `delivery_fee` (`decimal(10,2)`, default `0`), `total` (`decimal(10,2)`), `change_given` (`decimal(10,2)`, default `0`), `prescription_image_path` *(nullable)*, `notes` *(nullable)*, `timestamps`.
-* **`order_payments`** *(soporta pagos simples y pagos mixtos)*: `id`, `order_id` *(FK)*, `payment_method` (`enum`: `efectivo`, `tarjeta_pos`, `transferencia`, `pos_contra_entrega`), `amount` (`decimal(10,2)`), `reference_number` *(nullable: número de váucher o boleta)*, `timestamps`.
-* **`order_items`**: `id`, `order_id` *(FK)*, `product_id` *(FK)*, `product_presentation_id` *(FK -> product_presentations)*, `inventory_batch_id` *(nullable al crear pedido online, obligatorio al cobrar en POS o despachar)*, `quantity` (`integer`, cantidad de la presentación vendida, ej. `2` blísters), `units_deducted` (`integer`, total de unidades base descontadas del lote, ej. `20` pastillas), `unit_price` (`decimal(10,2)`), `subtotal` (`decimal(10,2)`), `timestamps`.
-* **`invoices`** *(Facturación Electrónica FEL - SAT)*: `id`, `order_id` *(FK -> orders)*, `branch_id` *(FK -> branches)*, `dte_type` (`enum`: `FACT`, `FPEQ`, `NCRE`, default `'FACT'`), `idempotency_key` (único, ej. `AZURE-ORD-1045`), `receiver_nit` (`string`, default `'CF'`), `receiver_name` (`string`, default `'Consumidor Final'`), `receiver_address` (`string`, default `'Ciudad'`), `subtotal` (`decimal(10,2)`), `iva_amount` (`decimal(10,2)`, default `0`), `total` (`decimal(10,2)`), `fel_uuid` *(nullable, único — Número de Autorización SAT)*, `fel_serie` *(nullable)*, `fel_numero` *(nullable)*, `fel_certified_at` (`timestamp, nullable`), `fel_status` (`enum`: `pending`, `certified`, `failed`, `cancelled`, default `'pending'`), `fel_error_message` (`text, nullable`), `fel_xml_path` *(nullable — ruta en Cloudflare R2)*, `fel_pdf_url` *(nullable)*, `cancelled_at` (`timestamp, nullable`), `cancellation_reason` *(nullable)*, `timestamps`.
-
-## 5. Plan de Desarrollo por Fases
-
-### Fase 0: Configuración Base (Completada)
-
-* [x] Crear proyecto Laravel y conectar `.env` con MySQL 8.0 (`farmacia_azur_e`).
-* [x] Verificar instalación y configuración de **FilamentPHP** y **Spatie Laravel-Permission**.
-* [x] Actualizar migraciones y modelos de la **Fase 1** para incluir `product_presentations`, stock en unidades base y campos fiscales en `branches`.
-* [x] Crear Seeders realistas: 2 sucursales (Sumpango y Ciudad de Guatemala), 1 Super Admin, roles base y 15 medicamentos con presentaciones múltiples.
-
-### Fase 1: Panel Administrativo e Inventario Multi-Sucursal (Completada)
-
-* [x] Deshabilitar registro público y restringir la creación de usuarios solo al Super Admin.
-* [x] CRUD de Sucursales (incluyendo datos fiscales FEL), Categorías, Laboratorios y Productos con *Repeater* en Filament para administrar `product_presentations` dentro del mismo formulario del producto.
-* [x] Ingreso de mercadería por lotes permitiendo elegir la presentación comprada (conversión automática a unidades base).
-* [x] Gestión de Inventario por Lotes con stock formateado (cajas/blísters/unidades) y alertas visuales de **stock bajo** y **próximos a vencer** (30, 60 y 90 días).
-* [x] Registro automático de Kardex (`inventory_movements`) mediante `App\Services\InventoryService`.
-* [x] Módulo de traslados de inventario entre Sumpango y Ciudad de Guatemala.
-
-### Fase 2: Vista de Ventas en Mostrador / POS y Preparación FEL (Completada)
-
-* [x] Gestión de apertura de turno, retiros menores (`cash_movements`) y cierre con **arqueo ciego** (`cash_sessions`).
-* [x] Interfaz de caja rápida en Livewire optimizada para teclado y escáner USB HID (*auto-focus* permanente, agrupación de escaneos repetidos, sonidos de confirmación/error).
-* [x] Buscador híbrido: por código de barras de presentación, SKU, nombre o principio activo, con selector rápido de presentación (Unidad / Blíster / Caja) y validación de stock disponible en la sucursal del cajero.
-* [x] Campo de NIT/CUI en caja (por defecto `CF`) con consulta automática mediante `FelService::lookupNit()`.
-* [x] Modal de cobro con soporte para **Efectivo** (botones Q20, Q50, Q100, Q200, Exacto y vuelto grande), **Tarjeta POS físico**, **Transferencia** y **Pago Mixto** (`order_payments`).
-* [x] Descuento automático FEFO en unidades base (`units_deducted`) y registro de `venta_pos` en `inventory_movements` dentro de `DB::transaction()`.
-* [x] Crear tabla `invoices`, interfaz `FelProviderInterface`, `FakeFelProvider` (para pruebas sin bloquear el avance) y `FelService` con soporte para certificación, reintento ante fallos y anulación FEL.
-* [x] Vista de comprobante/ticket térmico (**80 mm**) lista para `window.print()` con Chrome `--kiosk-printing`, mostrando datos FEL cuando `fel_status = 'certified'`.
-* [x] Acción de **Anular venta** (solo Admin/Encargado) que devuelve las `units_deducted` al lote original, registra `devolucion` en el Kardex y anula el DTE en FEL si estaba certificado.
-* [ ] *(Cuando se contrate el Certificador)*: Implementar el provider real (ej. `InfileFelProvider` o `DigifactFelProvider`) usando credenciales Sandbox antes de pasar a producción.
-
-### Fase 3: Tienda en Línea *(En espera de Brand Book y requerimientos finales / Futura expansión)*
-
-* [ ] Aplicar colores, tipografías y logotipo oficial de **AZUR-E** en `tailwind.config.js` con enfoque *mobile-first* y configuración PWA (`manifest.json` + `sw.js`).
-* [ ] Catálogo público con selector de sucursal, mostrando únicamente presentaciones con `sell_online = true` y stock real disponible.
-* [ ] Flujo de pedidos (envío a domicilio o retiro en sucursal) y panel de despacho por sucursal con emisión de factura FEL.
-
-## 6. Directrices para el Agente de Desarrollo (Antigravity IDE)
-
-* **Alcance actual:** Asegurar que la **Fase 1** incorpore `product_presentations`, stock en unidades base y campos fiscales en `branches` antes de iniciar la **Fase 2 (POS)**. No diseñar todavía la tienda pública (Fase 3) hasta recibir el *Brand Book* y acordar la siguiente etapa de expansión.
-* **Encapsulamiento de lógica (preparado para futura App Móvil):** Toda modificación de inventario, conversión de presentaciones, descuento FEFO, cobro y facturación FEL debe vivir en clases de servicio (`App\Services\InventoryService`, `App\Services\OrderService`, `App\Services\CashSessionService`, `App\Services\FelService`), nunca dispersa en controladores o componentes Livewire.
-* **Claridad y aprendizaje:** Agregar comentarios breves en español explicando la lógica clave (especialmente conversiones de unidades, transacciones FEFO, cálculos de arqueo e integración FEL).
-* **Paso a paso:** Trabajar en tareas pequeñas tocando pocos archivos a la vez para probar en el navegador local, revisar en MySQL Workbench y hacer `git commit` antes de avanzar.
+* **Encapsulamiento en Servicios:** Toda regla de negocio vive en `app/Services/` (`InventoryService`, `InventoryExcelImportService`, `OrderService`, `CashSessionService`, `AccountingClosingService`, `AccountingExcelExportService`, `FelService`).
+* **Activación de Módulos Futuros:** Para habilitar envíos/traslados, tienda en línea, FEL SAT o correos SMTP en su momento, activar el flag correspondiente en `.env` y ejecutar `php artisan optimize:clear` seguido de `php artisan optimize`.

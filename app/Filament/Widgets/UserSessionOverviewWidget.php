@@ -28,13 +28,15 @@ class UserSessionOverviewWidget extends Widget
         $user = auth()->user();
         $user?->loadMissing(['branch', 'roles']);
 
-        $roleKey = $user?->roles->first()?->name ?? ($user?->isSuperAdmin() ? 'super_admin' : 'operativo');
+        $roleKey = $user?->roles->first()?->name ?? ($user?->isSuperAdmin() ? 'super_admin' : 'empleada');
 
         $roleLabels = [
             'super_admin' => 'Super Administrador',
+            'supervisora' => 'Supervisora (2 Sucursales)',
             'encargado_sucursal' => 'Encargado de Sucursal',
             'farmaceutico' => 'Farmacéutico',
-            'cajero' => 'Cajero (POS)',
+            'empleada' => 'Empleada (Caja y Bodega)',
+            'cajero' => 'Cajero (POS y Bodega)',
             'bodeguero' => 'Bodeguero',
         ];
 
@@ -48,9 +50,10 @@ class UserSessionOverviewWidget extends Widget
             'user' => $user,
             'initials' => $initials !== '' ? $initials : 'US',
             'roleLabel' => $roleLabels[$roleKey] ?? ucfirst(str_replace('_', ' ', $roleKey)),
-            'branchLabel' => $user?->branch?->name ?? 'Global (Todas las sucursales)',
+            'branchLabel' => $user?->branch?->name ?? ($user?->hasGlobalBranchAccess() ? 'Ambas sucursales (Global)' : 'Sin sucursal asignada'),
             'logoutUrl' => Filament::getLogoutUrl(),
             'posUrl' => url('/admin/pos-cashier-page'),
+            'profileUrl' => Filament::getProfileUrl(),
         ];
     }
 }

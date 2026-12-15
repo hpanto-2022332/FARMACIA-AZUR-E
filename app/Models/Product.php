@@ -20,7 +20,11 @@ class Product extends Model
         'slug',
         'active_ingredient',
         'base_unit_name',
+        'pharmaceutical_form',
         'description',
+        'therapeutic_use',
+        'dosage_instructions',
+        'extra_attributes',
         'price',
         'image_path',
         'requires_prescription',
@@ -35,6 +39,78 @@ class Product extends Model
             'requires_prescription' => 'boolean',
             'min_stock_alert' => 'integer',
             'is_active' => 'boolean',
+            'extra_attributes' => 'array',
+        ];
+    }
+
+    /**
+     * Formas farmacéuticas disponibles en la farmacia.
+     *
+     * @return array<string, string>
+     */
+    public static function pharmaceuticalForms(): array
+    {
+        return [
+            'tableta' => 'Tabletas',
+            'capsula' => 'Cápsulas',
+            'polvo_sobre' => 'Polvo / Sobres',
+            'jarabe' => 'Jarabe / Suspensión',
+            'crema' => 'Crema / Ungüento',
+            'inyectable' => 'Inyectable / Ampolla',
+            'gotas' => 'Gotas',
+            'otro' => 'Otro / Insumo médico',
+        ];
+    }
+
+    /**
+     * Devuelve la unidad base sugerida para cada forma farmacéutica.
+     */
+    public static function defaultBaseUnitForForm(?string $form): string
+    {
+        return match ($form) {
+            'tableta' => 'Tableta',
+            'capsula' => 'Cápsula',
+            'polvo_sobre' => 'Sobre',
+            'jarabe', 'gotas' => 'Frasco',
+            'crema' => 'Tubo',
+            'inyectable' => 'Ampolla',
+            default => 'Unidad',
+        };
+    }
+
+    /**
+     * Genera las presentaciones de venta predeterminadas según la forma farmacéutica:
+     * - Tableta / Cápsula: Unidad, Medio Blíster, Blíster y Caja
+     * - Polvo / Sobres: Sobre (Unidad) y Caja
+     *
+     * @return array<int, array{name: string, units_per_pack: int, price: float, is_default_pos: bool, sell_online: bool, is_active: bool}>
+     */
+    public static function defaultPresentationsForForm(?string $form, float $unitPrice = 0.0): array
+    {
+        if (in_array($form, ['tableta', 'capsula'], true)) {
+            $halfBlisterPrice = $unitPrice > 0 ? round($unitPrice * 5, 2) : 0.0;
+            $blisterPrice = $unitPrice > 0 ? round($unitPrice * 10, 2) : 0.0;
+            $boxPrice = $unitPrice > 0 ? round($unitPrice * 100, 2) : 0.0;
+
+            return [
+                ['name' => 'Unidad', 'units_per_pack' => 1, 'price' => $unitPrice, 'is_default_pos' => true, 'sell_online' => false, 'is_active' => true],
+                ['name' => 'Medio Blíster', 'units_per_pack' => 5, 'price' => $halfBlisterPrice, 'is_default_pos' => false, 'sell_online' => false, 'is_active' => true],
+                ['name' => 'Blíster', 'units_per_pack' => 10, 'price' => $blisterPrice, 'is_default_pos' => false, 'sell_online' => true, 'is_active' => true],
+                ['name' => 'Caja', 'units_per_pack' => 100, 'price' => $boxPrice, 'is_default_pos' => false, 'sell_online' => true, 'is_active' => true],
+            ];
+        }
+
+        if ($form === 'polvo_sobre') {
+            $boxPrice = $unitPrice > 0 ? round($unitPrice * 12, 2) : 0.0;
+
+            return [
+                ['name' => 'Sobre (Unidad)', 'units_per_pack' => 1, 'price' => $unitPrice, 'is_default_pos' => true, 'sell_online' => false, 'is_active' => true],
+                ['name' => 'Caja', 'units_per_pack' => 12, 'price' => $boxPrice, 'is_default_pos' => false, 'sell_online' => true, 'is_active' => true],
+            ];
+        }
+
+        return [
+            ['name' => 'Unidad', 'units_per_pack' => 1, 'price' => $unitPrice, 'is_default_pos' => true, 'sell_online' => true, 'is_active' => true],
         ];
     }
 
@@ -68,6 +144,14 @@ class Product extends Model
     public function inventoryBatches(): HasMany
     {
         return $this->hasMany(InventoryBatch::class);
+    }
+
+    /**
+     * Configuración e información específica del producto por sucursal.
+     */
+    public function branchProducts(): HasMany
+    {
+        return $this->hasMany(BranchProduct::class);
     }
 
     /**

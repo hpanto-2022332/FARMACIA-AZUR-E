@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\EditProfile;
+use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\PharmacyInventoryStatsOverview;
 use App\Filament\Widgets\UserSessionOverviewWidget;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
@@ -9,7 +11,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -26,7 +27,7 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        $panel = $panel
             ->default()
             ->id('admin')
             ->path('admin')
@@ -38,11 +39,19 @@ class AdminPanelProvider extends PanelProvider
             ->favicon(asset('favicon.svg'))
             ->font('Plus Jakarta Sans')
             ->login()
-            ->passwordReset()
-            ->profile()
-            ->multiFactorAuthentication([
+            ->profile(EditProfile::class, isSimple: false);
+
+        if (config('auth.email_password_reset_enabled', false)) {
+            $panel->passwordReset();
+        }
+
+        if (config('auth.email_2fa_enabled', false)) {
+            $panel->multiFactorAuthentication([
                 EmailAuthentication::make(),
-            ], isRequired: false)
+            ], isRequired: false);
+        }
+
+        return $panel
             ->colors([
                 'primary' => Color::hex('#386DC3'),
                 'info' => Color::hex('#349AC8'),
@@ -63,6 +72,10 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.components.brand-styles'),
+            )
+            ->renderHook(
+                PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
+                fn (): View => view('filament.components.login-password-help'),
             )
             ->renderHook(
                 PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,

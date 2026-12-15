@@ -56,7 +56,7 @@ class CashSessionResource extends Resource
 
         $user = auth()->user();
 
-        if ($user && ! $user->isSuperAdmin()) {
+        if ($user && ! $user->hasGlobalBranchAccess()) {
             $query->where('branch_id', $user->branch_id);
         }
 
@@ -66,7 +66,7 @@ class CashSessionResource extends Resource
     public static function form(Schema $schema): Schema
     {
         $user = auth()->user();
-        $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $hasGlobalAccess = $user?->hasGlobalBranchAccess() ?? false;
 
         return $schema
             ->components([
@@ -74,7 +74,7 @@ class CashSessionResource extends Resource
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
                     ->default($user?->branch_id)
-                    ->disabled(! $isSuperAdmin)
+                    ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
                     ->required(),
                 TextInput::make('opening_amount')
@@ -158,7 +158,7 @@ class CashSessionResource extends Resource
 
                         return $record->status === 'abierta'
                             && $user !== null
-                            && ($user->isSuperAdmin() || (int) $user->id === (int) $record->user_id);
+                            && ($user->hasGlobalBranchAccess() || (int) $user->id === (int) $record->user_id);
                     })
                     ->schema([
                         Select::make('type')
@@ -212,7 +212,7 @@ class CashSessionResource extends Resource
 
                         return $record->status === 'abierta'
                             && $user !== null
-                            && ($user->isSuperAdmin() || (int) $user->id === (int) $record->user_id);
+                            && ($user->hasGlobalBranchAccess() || (int) $user->id === (int) $record->user_id);
                     })
                     ->schema([
                         TextInput::make('counted_cash')
@@ -245,6 +245,18 @@ class CashSessionResource extends Resource
                                 ->send();
                         }
                     }),
+                Action::make('corte_z')
+                    ->label('Corte Z')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->color('primary')
+                    ->url(fn (CashSession $record): string => route('pos.cash-sessions.corte-z', $record), shouldOpenInNewTab: true)
+                    ->visible(fn (CashSession $record): bool => $record->status === 'cerrada'),
+                Action::make('exportar_excel')
+                    ->label('Excel')
+                    ->icon(Heroicon::OutlinedArrowDownTray)
+                    ->color('success')
+                    ->url(fn (CashSession $record): string => route('pos.cash-sessions.excel', $record), shouldOpenInNewTab: true)
+                    ->visible(fn (CashSession $record): bool => $record->status === 'cerrada'),
             ]);
     }
 

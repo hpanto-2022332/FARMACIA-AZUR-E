@@ -6,12 +6,14 @@ use App\Filament\Resources\ProductResource\Pages\ManageProducts;
 use App\Models\Product;
 use BackedEnum;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -75,7 +77,7 @@ class ProductResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        $branchId = ($user && ! $user->isSuperAdmin()) ? $user->branch_id : null;
+        $branchId = ($user && ! $user->hasGlobalBranchAccess()) ? $user->branch_id : null;
         $today = now()->toDateString();
 
         return parent::getEloquentQuery()
@@ -95,9 +97,26 @@ class ProductResource extends Resource
                     ->required()
                     ->unique(ignoreRecord: true)
                     ->maxLength(64),
+                Select::make('pharmaceutical_form')
+                    ->label('Forma farmacéutica')
+                    ->options(Product::pharmaceuticalForms())
+                    ->placeholder('Seleccionar (Tabletas, Cápsulas, Polvo/Sobres...)')
+                    ->live()
+                    ->afterStateUpdated(function (?string $state, Set $set, Get $get, string $operation): void {
+                        if (! $state) {
+                            return;
+                        }
+
+                        $set('base_unit_name', Product::defaultBaseUnitForForm($state));
+
+                        if ($operation === 'create') {
+                            $set('presentations', Product::defaultPresentationsForForm($state));
+                        }
+                    })
+                    ->helperText('Tabletas/Cápsulas precargan: Unidad, Medio Blíster, Blíster y Caja. Polvo/Sobres precargan: Sobre (Unidad) y Caja.'),
                 TextInput::make('base_unit_name')
                     ->label('Unidad mínima (base)')
-                    ->placeholder('Pastilla, Cápsula, Sobre, Frasco...')
+                    ->placeholder('Tableta, Cápsula, Sobre, Frasco...')
                     ->default('Unidad')
                     ->required()
                     ->maxLength(50),
@@ -119,7 +138,7 @@ class ProductResource extends Resource
                     ->preload()
                     ->required(),
                 Select::make('laboratory_id')
-                    ->label('Laboratorio')
+                    ->label('Casa Farmacéutica')
                     ->relationship('laboratory', 'name')
                     ->searchable()
                     ->preload()
@@ -139,20 +158,30 @@ class ProductResource extends Resource
                 Toggle::make('is_active')
                     ->label('Activo')
                     ->default(true),
+                Textarea::make('therapeutic_use')
+                    ->label('Uso terapéutico (¿Para qué sirve?)')
+                    ->placeholder('Ej. Alivio de dolor leve a moderado, fiebre y malestar general...')
+                    ->rows(2)
+                    ->columnSpanFull(),
+                Textarea::make('dosage_instructions')
+                    ->label('Dosis recomendada / Posología')
+                    ->placeholder('Ej. Adultos: 1 tableta cada 8 horas después de los alimentos (máx. 4 g/día).')
+                    ->rows(2)
+                    ->columnSpanFull(),
                 Textarea::make('description')
-                    ->label('Descripción')
+                    ->label('Notas / Descripción adicional')
                     ->rows(2)
                     ->columnSpanFull(),
                 Repeater::make('presentations')
                     ->relationship()
-                    ->label('Presentaciones de Venta (Unidad / Blíster / Caja)')
+                    ->label('Presentaciones de Venta (Unidad / Medio Blíster / Blíster / Caja / Sobre)')
                     ->minItems(1)
                     ->columnSpanFull()
                     ->columns(3)
                     ->schema([
                         TextInput::make('name')
                             ->label('Nombre presentación')
-                            ->placeholder('Ej. Unidad, Blíster x10, Caja x100')
+                            ->placeholder('Ej. Unidad, Medio Blíster, Blíster x10, Caja x100, Sobre')
                             ->required()
                             ->maxLength(100),
                         TextInput::make('units_per_pack')
@@ -176,11 +205,17 @@ class ProductResource extends Resource
                             ->default(false),
                         Toggle::make('sell_online')
                             ->label('Visible Tienda Online')
+                            ->visible(fn (): bool => (bool) config('pharmacy.online_store_enabled', false))
                             ->default(true),
                         Toggle::make('is_active')
                             ->label('Activa')
                             ->default(true),
                     ]),
+                KeyValue::make('extra_attributes')
+                    ->label('Parámetros adicionales (importados de Excel)')
+                    ->keyLabel('Parámetro')
+                    ->valueLabel('Valor')
+                    ->columnSpanFull(),
             ]);
     }
 
@@ -196,11 +231,33 @@ class ProductResource extends Resource
                 TextColumn::make('name')
                     ->label('Medicamento')
                     ->description(fn (Product $record): ?string => $record->active_ingredient)
-                    ->searchable(['name', 'active_ingredient'])
+                    ->searchable(['name', 'active_ingredient', 'therapeutic_use'])
                     ->sortable(),
+                TextColumn::make('pharmaceutical_form')
+                    ->label('Forma')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => Product::pharmaceuticalForms()[$state] ?? '-')
+                    ->color('primary')
+                    ->toggleable(),
+                TextColumn::make('therapeutic_use')
+                    ->label('Uso / Indicación')
+                    ->limit(40)
+                    ->tooltip(fn (Product $record): ?string => $record->therapeutic_use)
+                    ->placeholder('-')
+                    ->toggleable(),
+                TextColumn::make('dosage_instructions')
+                    ->label('Dosis')
+                    ->limit(35)
+                    ->tooltip(fn (Product $record): ?string => $record->dosage_instructions)
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('category.name')
                     ->label('Categoría')
                     ->sortable(),
+                TextColumn::make('laboratory.name')
+                    ->label('Casa Farmacéutica')
+                    ->placeholder('-')
+                    ->toggleable(),
                 TextColumn::make('presentations_count')
                     ->label('Presentaciones')
                     ->counts('presentations')
@@ -224,7 +281,7 @@ class ProductResource extends Resource
                     ->label('Categoría')
                     ->relationship('category', 'name'),
                 SelectFilter::make('laboratory_id')
-                    ->label('Laboratorio')
+                    ->label('Casa Farmacéutica')
                     ->relationship('laboratory', 'name'),
                 TernaryFilter::make('requires_prescription')
                     ->label('Requiere receta'),

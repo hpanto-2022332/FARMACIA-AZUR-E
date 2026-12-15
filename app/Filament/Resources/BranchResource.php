@@ -101,6 +101,13 @@ class BranchResource extends Resource
                 TextInput::make('department')
                     ->label('Departamento')
                     ->maxLength(100),
+                TextInput::make('google_sheet_url')
+                    ->label('Enlace Google Sheets de Inventario')
+                    ->url()
+                    ->placeholder('https://docs.google.com/spreadsheets/d/...')
+                    ->helperText('Pega aquí la URL de la hoja de Google Sheets exclusiva de esta sucursal (compartida para lectura).')
+                    ->maxLength(1000)
+                    ->columnSpanFull(),
                 Toggle::make('is_active')
                     ->label('Sucursal activa')
                     ->default(true),
@@ -136,6 +143,11 @@ class BranchResource extends Resource
                     ->label('Empleados')
                     ->counts('users')
                     ->badge(),
+                TextColumn::make('last_sheet_synced_at')
+                    ->label('Última sincronización')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('Sin sincronizar')
+                    ->toggleable(),
                 IconColumn::make('is_active')
                     ->label('Activa')
                     ->boolean(),

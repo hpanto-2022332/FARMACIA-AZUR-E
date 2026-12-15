@@ -27,11 +27,11 @@ class LaboratoryResource extends Resource
 
     protected static string | UnitEnum | null $navigationGroup = 'Catálogo Farmacéutico';
 
-    protected static ?string $navigationLabel = 'Laboratorios';
+    protected static ?string $navigationLabel = 'Casas Farmacéuticas';
 
-    protected static ?string $modelLabel = 'Laboratorio';
+    protected static ?string $modelLabel = 'Casa Farmacéutica';
 
-    protected static ?string $pluralModelLabel = 'Laboratorios';
+    protected static ?string $pluralModelLabel = 'Casas Farmacéuticas';
 
     protected static ?int $navigationSort = 2;
 
@@ -80,7 +80,7 @@ class LaboratoryResource extends Resource
         return $schema
             ->components([
                 TextInput::make('name')
-                    ->label('Nombre del laboratorio')
+                    ->label('Nombre de la casa farmacéutica')
                     ->required()
                     ->unique(ignoreRecord: true)
                     ->maxLength(255),
@@ -95,7 +95,7 @@ class LaboratoryResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')
-                    ->label('Laboratorio')
+                    ->label('Casa Farmacéutica')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('products_count')

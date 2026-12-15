@@ -45,7 +45,8 @@ class StockTransferResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->canManageInventory() ?? false;
+        return (bool) config('pharmacy.transfers_enabled', false)
+            && (auth()->user()?->canManageInventory() ?? false);
     }
 
     public static function getViewAnyAuthorizationResponse(): Response
@@ -75,7 +76,7 @@ class StockTransferResource extends Resource
 
         $user = auth()->user();
 
-        if ($user && ! $user->isSuperAdmin()) {
+        if ($user && ! $user->hasGlobalBranchAccess()) {
             $branchId = $user->branch_id;
             $query->where(function (Builder $subQuery) use ($branchId): void {
                 $subQuery->where('from_branch_id', $branchId)
@@ -89,15 +90,15 @@ class StockTransferResource extends Resource
     public static function form(Schema $schema): Schema
     {
         $user = auth()->user();
-        $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        $hasGlobalAccess = $user?->hasGlobalBranchAccess() ?? false;
 
         return $schema
             ->components([
                 Select::make('from_branch_id')
                     ->label('Sucursal origen')
                     ->relationship('fromBranch', 'name')
-                    ->default($isSuperAdmin ? null : $user?->branch_id)
-                    ->disabled(! $isSuperAdmin)
+                    ->default($hasGlobalAccess ? null : $user?->branch_id)
+                    ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
                     ->live()
                     ->required(),
@@ -214,7 +215,7 @@ class StockTransferResource extends Resource
 
                         return $record->status === 'pendiente'
                             && $user !== null
-                            && ($user->isSuperAdmin() || (int) $user->branch_id === (int) $record->from_branch_id);
+                            && ($user->hasGlobalBranchAccess() || (int) $user->branch_id === (int) $record->from_branch_id);
                     })
                     ->action(function (StockTransfer $record): void {
                         try {
@@ -242,7 +243,7 @@ class StockTransferResource extends Resource
 
                         return $record->status === 'en_transito'
                             && $user !== null
-                            && ($user->isSuperAdmin() || (int) $user->branch_id === (int) $record->to_branch_id);
+                            && ($user->hasGlobalBranchAccess() || (int) $user->branch_id === (int) $record->to_branch_id);
                     })
                     ->action(function (StockTransfer $record): void {
                         try {

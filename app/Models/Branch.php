@@ -19,6 +19,8 @@ class Branch extends Model
         'fiscal_address',
         'municipality',
         'department',
+        'google_sheet_url',
+        'last_sheet_synced_at',
         'is_active',
     ];
 
@@ -26,6 +28,7 @@ class Branch extends Model
     {
         return [
             'is_active' => 'boolean',
+            'last_sheet_synced_at' => 'datetime',
         ];
     }
 
@@ -75,6 +78,22 @@ class Branch extends Model
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Productos y parámetros independientes configurados para esta sucursal.
+     */
+    public function branchProducts(): HasMany
+    {
+        return $this->hasMany(BranchProduct::class);
+    }
+
+    /**
+     * Respaldos (backups) de inventario generados para esta sucursal.
+     */
+    public function inventoryBackups(): HasMany
+    {
+        return $this->hasMany(InventoryBackup::class);
     }
 }
 

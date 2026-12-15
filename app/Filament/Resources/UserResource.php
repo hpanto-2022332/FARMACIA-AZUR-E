@@ -5,10 +5,12 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\UserResource\Pages\ManageUsers;
 use App\Models\User;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -18,6 +20,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -86,7 +89,7 @@ class UserResource extends Resource
                 Select::make('branch_id')
                     ->label('Sucursal asignada')
                     ->relationship('branch', 'name')
-                    ->placeholder('Global (Super Admin)')
+                    ->placeholder('Ambas sucursales (Super Admin / Supervisora)')
                     ->nullable(),
                 Select::make('roles')
                     ->label('Rol')
@@ -141,6 +144,41 @@ class UserResource extends Resource
                     ->relationship('branch', 'name'),
             ])
             ->recordActions([
+                Action::make('reset_password')
+                    ->label('Cambiar contraseña')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->color('warning')
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                    ->modalHeading(fn (User $record): string => "Restablecer contraseña — {$record->name}")
+                    ->modalDescription('Úsalo si el empleado olvidó su contraseña. Al guardarla, deberá iniciar sesión con la nueva clave.')
+                    ->schema([
+                        TextInput::make('password')
+                            ->label('Nueva contraseña')
+                            ->password()
+                            ->revealable()
+                            ->required()
+                            ->minLength(8)
+                            ->confirmed(),
+                        TextInput::make('password_confirmation')
+                            ->label('Confirmar nueva contraseña')
+                            ->password()
+                            ->revealable()
+                            ->required(),
+                    ])
+                    ->action(function (User $record, array $data): void {
+                        $record->update([
+                            'password' => $data['password'],
+                        ]);
+
+                        if ((int) $record->id !== (int) auth()->id()) {
+                            DB::table('sessions')->where('user_id', $record->id)->delete();
+                        }
+
+                        Notification::make()
+                            ->title("Contraseña restablecida para {$record->name}")
+                            ->success()
+                            ->send();
+                    }),
                 EditAction::make(),
             ]);
     }
