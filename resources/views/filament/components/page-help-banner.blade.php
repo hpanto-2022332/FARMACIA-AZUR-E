@@ -9,7 +9,7 @@
         x-show="showHelp"
         x-transition
         x-cloak
-        style="border: 1px solid rgba(52, 154, 200, 0.45); background: rgba(56, 109, 195, 0.08); border-radius: 0.75rem; padding: 0.85rem 1rem;"
+        class="azur-glass-banner"
     >
         <div style="font-size: 0.88rem; font-weight: 700; margin-bottom: 0.25rem;">
             {{ $guide['title'] }}

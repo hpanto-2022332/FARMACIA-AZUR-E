@@ -33,10 +33,10 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->spa()
             ->brandName('Farmacia AZUR-E S.A.')
-            ->brandLogo(fn (): string => asset('images/logo-light.svg'))
-            ->darkModeBrandLogo(fn (): string => asset('images/logo-dark.svg'))
+            ->brandLogo(fn (): string => '/images/logo-light.svg')
+            ->darkModeBrandLogo(fn (): string => '/images/logo-dark.svg')
             ->brandLogoHeight('2.5rem')
-            ->favicon(asset('favicon.svg'))
+            ->favicon('/favicon.svg?v=2')
             ->font('Plus Jakarta Sans')
             ->login()
             ->profile(EditProfile::class, isSimple: false);
