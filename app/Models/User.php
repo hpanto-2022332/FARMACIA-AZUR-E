@@ -99,7 +99,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
      */
     public function hasGlobalBranchAccess(): bool
     {
-        return $this->isSuperAdmin() || $this->hasRole('supervisora') || is_null($this->branch_id);
+        return $this->isSuperAdmin() || $this->hasRole('supervisora');
     }
 
     /**
@@ -155,8 +155,17 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        // Solo los usuarios internos activos pueden acceder al panel administrativo.
-        return (bool) ($this->is_active ?? true);
+        // Solo usuarios internos activos con al menos un rol operativo pueden ingresar al panel.
+        return $this->is_active === true
+            && $this->hasAnyRole([
+                'super_admin',
+                'supervisora',
+                'encargado_sucursal',
+                'farmaceutico',
+                'empleada',
+                'cajero',
+                'bodeguero',
+            ]);
     }
 
     /**

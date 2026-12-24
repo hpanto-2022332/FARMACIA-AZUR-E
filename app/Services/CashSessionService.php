@@ -7,6 +7,7 @@ use App\Models\CashSession;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderPayment;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -23,6 +24,11 @@ class CashSessionService
     ): CashSession {
         if ($openingAmount < 0) {
             throw new InvalidArgumentException('El monto inicial de caja no puede ser negativo.');
+        }
+
+        $user = User::findOrFail($userId);
+        if (! $user->hasGlobalBranchAccess() && (int) $user->branch_id !== $branchId) {
+            throw new InvalidArgumentException('No tienes permiso para abrir caja en otra sucursal.');
         }
 
         return DB::transaction(function () use ($branchId, $userId, $openingAmount, $notes): CashSession {

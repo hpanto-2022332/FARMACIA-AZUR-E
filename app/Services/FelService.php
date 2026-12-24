@@ -51,10 +51,7 @@ class FelService
             $ivaAmount = 0.00;
         }
 
-        $nit = strtoupper(trim((string) ($receiverNit ?: $order->customer?->nit ?: 'CF')));
-        if ($nit === '' || $nit === 'C/F') {
-            $nit = 'CF';
-        }
+        $nit = $this->normalizeNit($receiverNit ?: $order->customer?->nit ?: 'CF');
 
         $name = trim((string) ($receiverName ?: $order->customer?->name ?: 'Consumidor Final'));
         if ($name === '') {
@@ -85,14 +82,8 @@ class FelService
         }
 
         // Validación legal SAT Guatemala: CF solo permitido debajo de Q2,500.00.
-        $cfMax = (float) config('fel.cf_max_amount', 2500.00);
-        if ($invoice->receiver_nit === 'CF' && $total >= $cfMax) {
-            $invoice->update([
-                'fel_status' => 'failed',
-                'fel_error_message' => 'Monto igual o superior a Q' . number_format($cfMax, 2) . ' requiere NIT o DPI/CUI (no permite CF).',
-            ]);
-
-            return $invoice->fresh();
+        if ($this->exceedsCfLegalLimit($invoice->receiver_nit, $total)) {
+            return $this->markCfLimitError($invoice);
         }
 
         return $this->sendToCertifier($order, $invoice);
@@ -111,12 +102,19 @@ class FelService
         }
 
         if ($receiverNit !== null) {
-            $invoice->receiver_nit = strtoupper(trim($receiverNit)) ?: 'CF';
+            $invoice->receiver_nit = $this->normalizeNit($receiverNit);
+        } else {
+            $invoice->receiver_nit = $this->normalizeNit($invoice->receiver_nit);
         }
+
         if ($receiverName !== null && trim($receiverName) !== '') {
             $invoice->receiver_name = trim($receiverName);
         }
         $invoice->save();
+
+        if ($this->exceedsCfLegalLimit($invoice->receiver_nit, (float) $invoice->total)) {
+            return $this->markCfLimitError($invoice);
+        }
 
         $order = $invoice->order()->with(['branch', 'items.product', 'items.presentation'])->firstOrFail();
 
@@ -125,6 +123,7 @@ class FelService
 
     /**
      * Anula un DTE certificado ante la SAT cuando se anula una venta.
+     * Captura fallos del certificador para no abortar la anulación local con error 500.
      */
     public function cancelInvoice(Invoice $invoice, string $reason): Invoice
     {
@@ -132,12 +131,46 @@ class FelService
             return $invoice;
         }
 
-        $result = $this->provider->cancelInvoice($invoice, $reason);
+        try {
+            $result = $this->provider->cancelInvoice($invoice, $reason);
+
+            $invoice->update([
+                'fel_status' => 'cancelled',
+                'cancelled_at' => $result['cancelled_at'] ?? now(),
+                'cancellation_reason' => $reason,
+                'fel_error_message' => null,
+            ]);
+        } catch (Throwable $exception) {
+            $invoice->update([
+                'cancellation_reason' => $reason,
+                'fel_error_message' => 'Error al anular DTE ante SAT: ' . $exception->getMessage(),
+            ]);
+        }
+
+        return $invoice->fresh();
+    }
+
+    protected function normalizeNit(?string $raw): string
+    {
+        $nit = strtoupper(trim((string) $raw));
+
+        return ($nit === '' || $nit === 'C/F') ? 'CF' : $nit;
+    }
+
+    protected function exceedsCfLegalLimit(string $normalizedNit, float $total): bool
+    {
+        $cfMax = (float) config('fel.cf_max_amount', 2500.00);
+
+        return $normalizedNit === 'CF' && $total >= $cfMax;
+    }
+
+    protected function markCfLimitError(Invoice $invoice): Invoice
+    {
+        $cfMax = (float) config('fel.cf_max_amount', 2500.00);
 
         $invoice->update([
-            'fel_status' => 'cancelled',
-            'cancelled_at' => $result['cancelled_at'] ?? now(),
-            'cancellation_reason' => $reason,
+            'fel_status' => 'failed',
+            'fel_error_message' => 'Monto igual o superior a Q' . number_format($cfMax, 2) . ' requiere NIT o DPI/CUI (no permite CF).',
         ]);
 
         return $invoice->fresh();

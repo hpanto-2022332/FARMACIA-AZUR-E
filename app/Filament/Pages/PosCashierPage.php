@@ -112,14 +112,32 @@ class PosCashierPage extends Page
         return trim((string) app(SystemSettingsService::class)->get('pos_cashier_notice', ''));
     }
 
+    protected function resolveAuthorizedBranchId(): ?int
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            abort(403);
+        }
+
+        if (! $user->hasGlobalBranchAccess()) {
+            $this->branchId = $user->branch_id ? (int) $user->branch_id : null;
+
+            return $this->branchId;
+        }
+
+        return $this->branchId ? (int) $this->branchId : null;
+    }
+
     public function updatedBranchId(): void
     {
+        $this->resolveAuthorizedBranchId();
         $this->cart = [];
         $this->selectedDiscountId = null;
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
         $this->lastClosedSessionId = null;
-        unset($this->catalogProducts, $this->availableDiscounts);
+        unset($this->catalogProducts, $this->availableDiscounts, $this->openSession);
     }
 
     #[Computed]
@@ -149,12 +167,13 @@ class PosCashierPage extends Page
     #[Computed]
     public function openSession(): ?CashSession
     {
-        if (! $this->branchId) {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
             return null;
         }
 
         return CashSession::query()
-            ->where('branch_id', $this->branchId)
+            ->where('branch_id', $branchId)
             ->where('user_id', auth()->id())
             ->where('status', 'abierta')
             ->latest('opened_at')
@@ -164,7 +183,8 @@ class PosCashierPage extends Page
     #[Computed]
     public function catalogProducts(): Collection
     {
-        if (! $this->branchId) {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
             return collect();
         }
 
@@ -243,7 +263,8 @@ class PosCashierPage extends Page
     #[Computed]
     public function availableDiscounts(): Collection
     {
-        if (! $this->branchId) {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
             return collect();
         }
 
@@ -359,7 +380,8 @@ class PosCashierPage extends Page
      */
     public function addPresentationToCart(int $presentationId): void
     {
-        if (! $this->branchId) {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
             $this->dispatch('pos-beep', type: 'error');
             Notification::make()->title('Seleccione una sucursal primero')->danger()->send();
 
@@ -378,7 +400,7 @@ class PosCashierPage extends Page
         }
 
         $product = $presentation->product;
-        $availableBase = $product->stockInBranch($this->branchId);
+        $availableBase = $product->stockInBranch($branchId);
 
         // Sumamos todas las unidades base de este producto ya presentes en el carrito (de cualquier presentación).
         $usedBaseInCart = $this->getBaseUnitsInCartForProduct($product->id);
@@ -530,8 +552,13 @@ class PosCashierPage extends Page
     public function openRegister(): void
     {
         try {
+            $branchId = $this->resolveAuthorizedBranchId();
+            if (! $branchId) {
+                throw new \InvalidArgumentException('Seleccione una sucursal válida.');
+            }
+
             app(CashSessionService::class)->openSession(
-                branchId: (int) $this->branchId,
+                branchId: $branchId,
                 userId: (int) auth()->id(),
                 openingAmount: (float) ($this->openingCashAmount !== '' ? $this->openingCashAmount : 0),
             );
@@ -628,10 +655,11 @@ class PosCashierPage extends Page
         }
 
         try {
+            $branchId = $this->resolveAuthorizedBranchId();
             $payments = $this->buildPaymentsPayload();
 
             $order = app(OrderService::class)->processPosSale([
-                'branch_id' => $this->branchId,
+                'branch_id' => $branchId,
                 'discount_id' => $this->appliedDiscountAmount > 0 ? $this->selectedDiscountId : null,
                 'nit' => $this->customerNit,
                 'customer_name' => $this->customerName,

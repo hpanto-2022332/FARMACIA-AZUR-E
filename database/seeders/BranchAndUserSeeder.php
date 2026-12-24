@@ -5,17 +5,18 @@ namespace Database\Seeders;
 use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class BranchAndUserSeeder extends Seeder
 {
     /**
-     * Crea los roles base, las 2 sucursales en Guatemala y los usuarios iniciales.
+     * Crea los roles base, las 2 sucursales en Guatemala y los usuarios iniciales
+     * sin exponer contraseñas literales en producción ni sobrescribir claves rotadas.
      */
     public function run(): void
     {
-        // Limpiamos la caché de Spatie Permission antes de registrar roles.
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $roles = [
@@ -35,7 +36,7 @@ class BranchAndUserSeeder extends Seeder
             ]);
         }
 
-        // 1. Sucursales iniciales de la farmacia (con establecimiento SAT para FEL)
+        // 1. Sucursales iniciales (con establecimiento SAT para FEL)
         $sumpango = Branch::updateOrCreate(
             ['code' => 'SUM-01'],
             [
@@ -64,20 +65,36 @@ class BranchAndUserSeeder extends Seeder
             ]
         );
 
-        // 2. Usuario Super Admin (branch_id = null para visibilidad global)
-        $superAdmin = User::updateOrCreate(
-            ['email' => 'admin@farmacia-azure.com'],
-            [
-                'branch_id' => null,
-                'name' => 'Administrador General',
-                'username' => 'admin',
-                'password' => 'Admin123*',
-                'is_active' => true,
-            ]
-        );
-        $superAdmin->syncRoles(['super_admin']);
+        // 2. Super Admin inicial (nunca sobrescribe contraseñas ya rotadas)
+        $adminEmail = (string) env('INITIAL_ADMIN_EMAIL', 'admin@farmacia-azure.com');
+        $adminPassword = env('INITIAL_ADMIN_PASSWORD');
 
-        // 3. 6 Usuarias Empleadas base (3 Sumpango, 3 Ciudad de Guatemala) con acceso a Caja y Bodega
+        if (! User::query()->where('email', $adminEmail)->exists()) {
+            if (app()->isProduction() && empty($adminPassword)) {
+                throw new RuntimeException('Defina INITIAL_ADMIN_PASSWORD en el entorno antes de sembrar producción.');
+            }
+
+            $superAdmin = User::firstOrCreate(
+                ['email' => $adminEmail],
+                [
+                    'branch_id' => null,
+                    'name' => 'Administrador General',
+                    'username' => 'admin',
+                    'password' => $adminPassword ?: 'Admin123*',
+                    'is_active' => true,
+                ]
+            );
+            $superAdmin->syncRoles(['super_admin']);
+        }
+
+        // 3. Cuentas operativas iniciales: en producción solo si se define INITIAL_STAFF_PASSWORD
+        $staffPassword = env('INITIAL_STAFF_PASSWORD');
+        if (app()->isProduction() && empty($staffPassword)) {
+            return;
+        }
+
+        $effectiveStaffPassword = $staffPassword ?: 'Empleada123*';
+
         $empleadas = [
             ['email' => 'empleada1@farmacia-azure.com', 'username' => 'empleada1', 'name' => 'Empleada 1 (Sumpango)', 'branch_id' => $sumpango->id],
             ['email' => 'empleada2@farmacia-azure.com', 'username' => 'empleada2', 'name' => 'Empleada 2 (Sumpango)', 'branch_id' => $sumpango->id],
@@ -88,38 +105,40 @@ class BranchAndUserSeeder extends Seeder
         ];
 
         foreach ($empleadas as $row) {
-            $emp = User::updateOrCreate(
+            $emp = User::firstOrCreate(
                 ['email' => $row['email']],
                 [
                     'branch_id' => $row['branch_id'],
                     'name' => $row['name'],
                     'username' => $row['username'],
-                    'password' => 'Empleada123*',
+                    'password' => $effectiveStaffPassword,
                     'is_active' => true,
                 ]
             );
-            $emp->syncRoles(['empleada']);
+            if ($emp->roles()->doesntExist()) {
+                $emp->syncRoles(['empleada']);
+            }
         }
 
-        // 6. 2 Supervisoras multi-sucursal (ambas sucursales, sin privilegios de Super Admin)
         $supervisoras = [
             ['email' => 'supervisora1@farmacia-azure.com', 'username' => 'supervisora1', 'name' => 'Supervisora 1 (Ambas Sucursales)'],
             ['email' => 'supervisora2@farmacia-azure.com', 'username' => 'supervisora2', 'name' => 'Supervisora 2 (Ambas Sucursales)'],
         ];
 
         foreach ($supervisoras as $supRow) {
-            $sup = User::updateOrCreate(
+            $sup = User::firstOrCreate(
                 ['email' => $supRow['email']],
                 [
                     'branch_id' => null,
                     'name' => $supRow['name'],
                     'username' => $supRow['username'],
-                    'password' => 'Supervisora123*',
+                    'password' => $effectiveStaffPassword,
                     'is_active' => true,
                 ]
             );
-            $sup->syncRoles(['supervisora']);
+            if ($sup->roles()->doesntExist()) {
+                $sup->syncRoles(['supervisora']);
+            }
         }
     }
 }
-
