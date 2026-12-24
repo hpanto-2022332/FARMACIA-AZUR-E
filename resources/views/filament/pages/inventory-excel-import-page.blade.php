@@ -277,11 +277,11 @@
                     style="flex: 1; min-width: 240px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.7rem; font-size: 0.85rem; background: transparent;"
                 />
                 <x-filament::button wire:click="createManualBackup(false)" color="info" size="sm">
-                    Backup de {{ $this->selectedBranch?->code ?? 'Sucursal' }}
+                    Respaldo de {{ $this->selectedBranch?->code ?? 'Sucursal' }}
                 </x-filament::button>
                 @if ($this->hasGlobalBranchAccess)
                     <x-filament::button wire:click="createManualBackup(true)" color="gray" size="sm">
-                        Backup Global (Ambas)
+                        Respaldo Global (Ambas)
                     </x-filament::button>
                 @endif
             </div>

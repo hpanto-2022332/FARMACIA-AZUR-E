@@ -270,19 +270,24 @@ class InventoryBatchResource extends Resource
                 TextColumn::make('expiration_status')
                     ->label('Alerta vencimiento')
                     ->state(function (InventoryBatch $record): string {
+                        $settings = app(\App\Services\SystemSettingsService::class);
+                        $dCrit = max(1, $settings->getInt('expiry_days_critical', 30));
+                        $dWarn = max($dCrit + 1, $settings->getInt('expiry_days_warning', 60));
+                        $dNotice = max($dWarn + 1, $settings->getInt('expiry_days_notice', 90));
+
                         $days = (int) now()->startOfDay()->diffInDays($record->expiration_date->startOfDay(), false);
 
                         if ($days < 0) {
                             return 'Vencido';
                         }
-                        if ($days <= 30) {
-                            return 'Crítico (≤ 30 días)';
+                        if ($days <= $dCrit) {
+                            return "Crítico (≤ {$dCrit} días)";
                         }
-                        if ($days <= 60) {
-                            return 'Alerta (≤ 60 días)';
+                        if ($days <= $dWarn) {
+                            return "Alerta (≤ {$dWarn} días)";
                         }
-                        if ($days <= 90) {
-                            return 'Próximo (≤ 90 días)';
+                        if ($days <= $dNotice) {
+                            return "Próximo (≤ {$dNotice} días)";
                         }
 
                         return 'Vigente';

@@ -81,7 +81,7 @@ class CashSessionResource extends Resource
                     ->label('Fondo inicial en caja')
                     ->numeric()
                     ->prefix('Q')
-                    ->default(500)
+                    ->default(fn (): float => app(\App\Services\SystemSettingsService::class)->getFloat('default_opening_cash', 500.0))
                     ->minValue(0)
                     ->required(),
                 Textarea::make('notes')

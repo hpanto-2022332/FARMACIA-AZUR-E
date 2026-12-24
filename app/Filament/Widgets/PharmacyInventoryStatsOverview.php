@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\StockTransfer;
+use App\Services\SystemSettingsService;
 use App\Support\StockAlerts;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
@@ -34,10 +35,15 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
             ? (Branch::query()->whereKey($branchId)->value('name') ?? "Sucursal #{$branchId}")
             : 'Vista global (todas las sucursales)';
 
+        $settings = app(SystemSettingsService::class);
+        $dCrit = max(1, $settings->getInt('expiry_days_critical', 30));
+        $dWarn = max($dCrit + 1, $settings->getInt('expiry_days_warning', 60));
+        $dNotice = max($dWarn + 1, $settings->getInt('expiry_days_notice', 90));
+
         $today = now()->toDateString();
-        $in30 = now()->addDays(30)->toDateString();
-        $in60 = now()->addDays(60)->toDateString();
-        $in90 = now()->addDays(90)->toDateString();
+        $in30 = now()->addDays($dCrit)->toDateString();
+        $in60 = now()->addDays($dWarn)->toDateString();
+        $in90 = now()->addDays($dNotice)->toDateString();
 
         $activeProductsCount = Product::query()
             ->where('is_active', true)
@@ -86,8 +92,8 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedExclamationTriangle)
                 ->color($lowStockCount > 0 ? 'danger' : 'success'),
 
-            Stat::make('Próximos a Vencer (≤ 90 días)', number_format($expiring30 + $expiring60 + $expiring90))
-                ->description("30d: {$expiring30} | 60d: {$expiring60} | 90d: {$expiring90}")
+            Stat::make("Próximos a Vencer (≤ {$dNotice} días)", number_format($expiring30 + $expiring60 + $expiring90))
+                ->description("{$dCrit}d: {$expiring30} | {$dWarn}d: {$expiring60} | {$dNotice}d: {$expiring90}")
                 ->icon(Heroicon::OutlinedClock)
                 ->color(($expiring30 + $expiring60 + $expiring90) > 0 ? 'warning' : 'success'),
         ];

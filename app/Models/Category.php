@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Category extends Model
 {
@@ -24,6 +25,20 @@ class Category extends Model
         return [
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Category $category): void {
+            if (trim((string) $category->slug) === '') {
+                $base = Str::slug((string) $category->name) ?: 'categoria';
+                $slug = $base;
+                while (static::query()->where('slug', $slug)->when($category->exists, fn ($q) => $q->whereKeyNot($category->id))->exists()) {
+                    $slug = $base . '-' . Str::lower(Str::random(4));
+                }
+                $category->slug = $slug;
+            }
+        });
     }
 
     /**

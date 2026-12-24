@@ -192,6 +192,7 @@ class OrderResource extends Resource
                         'pending' => 'warning',
                         default => 'gray',
                     })
+                    ->visible(fn (): bool => (bool) config('fel.enabled', false))
                     ->description(fn (Order $record): ?string => $record->invoice?->fel_serie
                         ? "{$record->invoice->fel_serie}-{$record->invoice->fel_numero}"
                         : null),
@@ -237,7 +238,8 @@ class OrderResource extends Resource
                     ->icon(Heroicon::OutlinedArrowPath)
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->visible(fn (Order $record): bool => $record->order_status === 'completado'
+                    ->visible(fn (Order $record): bool => (bool) config('fel.enabled', false)
+                        && $record->order_status === 'completado'
                         && ($record->invoice?->fel_status !== 'certified'))
                     ->action(function (Order $record): void {
                         try {

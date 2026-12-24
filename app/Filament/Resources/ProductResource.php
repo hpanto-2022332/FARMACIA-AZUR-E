@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchProduct;
 use App\Models\Product;
 use App\Services\InventoryService;
+use App\Services\SystemSettingsService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -158,18 +159,24 @@ class ProductResource extends Resource
      */
     protected static function applyPackaging(Set $set, Get $get, string $operation): void
     {
-        $perBlister = (int) $get('units_per_blister');
+        $form = (string) $get('pharmaceutical_form');
+        $usesBlisters = Product::usesBlisters($form);
+        $perBlister = $usesBlisters ? (int) $get('units_per_blister') : 0;
         $perBox = (int) $get('units_per_box');
 
-        if ($perBlister > 0 && (int) $get('blisters_per_box') > 0) {
+        if ($usesBlisters && $perBlister > 0 && (int) $get('blisters_per_box') > 0) {
             $perBox = $perBlister * (int) $get('blisters_per_box');
             $set('units_per_box', $perBox);
+        }
+
+        if (! $usesBlisters && $get('alert_unit') === 'blister') {
+            $set('alert_unit', 'unidad');
         }
 
         $items = $get('presentations') ?? [];
 
         if ($operation === 'create') {
-            $set('presentations', Product::presentationsFromPackaging((string) $get('pharmaceutical_form'), $perBlister, $perBox, $items));
+            $set('presentations', Product::presentationsFromPackaging($form, $perBlister, $perBox, $items));
 
             return;
         }
@@ -190,6 +197,13 @@ class ProductResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
+        $settings = app(SystemSettingsService::class);
+        $defPerBlister = max(1, $settings->getInt('default_units_per_blister', 10));
+        $defBlistersBox = max(1, $settings->getInt('default_blisters_per_box', 10));
+        $defSobresBox = max(1, $settings->getInt('default_sobres_per_box', 12));
+        $defAlertQty = max(0, $settings->getInt('default_alert_quantity', 10));
+        $defAlertUnit = (string) $settings->get('default_alert_unit', 'unidad');
+
         return $schema
             ->components([
                 FileUpload::make('image_path')
@@ -203,19 +217,22 @@ class ProductResource extends Resource
                     ->imageResizeTargetHeight(600)
                     ->maxSize(3072)
                     ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                    ->helperText('Opcional. Se mostrará en la tabla y al buscar el medicamento en Caja (POS).')
+                    ->helperText('Opcional. Se mostrará en la lista y al buscar el producto en Caja.')
                     ->columnSpanFull(),
-                TextInput::make('sku')
-                    ->label('SKU')
+                TextInput::make('name')
+                    ->label('Nombre del medicamento')
+                    ->placeholder('Ej. Acetaminofén 500mg, Suero Oral Electrolit...')
                     ->required()
-                    ->unique(ignoreRecord: true)
-                    ->maxLength(64),
+                    ->maxLength(255)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug((string) $state))),
                 Select::make('pharmaceutical_form')
-                    ->label('Forma farmacéutica')
+                    ->label('¿Qué tipo de producto es? (Paso importante)')
                     ->options(Product::pharmaceuticalForms())
-                    ->placeholder('Seleccionar (Tabletas, Cápsulas, Polvo/Sobres...)')
+                    ->placeholder('Elige primero: Tabletas, Suero, Jarabe, Sobres...')
+                    ->required()
                     ->live()
-                    ->afterStateUpdated(function (?string $state, Set $set, Get $get, string $operation): void {
+                    ->afterStateUpdated(function (?string $state, Set $set, Get $get, string $operation) use ($defPerBlister, $defBlistersBox, $defSobresBox): void {
                         if (! $state) {
                             return;
                         }
@@ -223,39 +240,34 @@ class ProductResource extends Resource
                         $set('base_unit_name', Product::defaultBaseUnitForForm($state));
 
                         if ($operation === 'create') {
-                            if (in_array($state, ['tableta', 'capsula'], true)) {
-                                $perBlister = (int) ($get('units_per_blister') ?: 10);
-                                $blistersPerBox = (int) ($get('blisters_per_box') ?: 10);
-                                $set('units_per_blister', $perBlister);
-                                $set('blisters_per_box', $blistersPerBox);
-                                $set('units_per_box', $perBlister * $blistersPerBox);
+                            if (Product::usesBlisters($state)) {
+                                $set('units_per_blister', $defPerBlister);
+                                $set('blisters_per_box', $defBlistersBox);
+                                $set('units_per_box', $defPerBlister * $defBlistersBox);
+                                $set('has_box_pack', true);
                             } elseif ($state === 'polvo_sobre') {
                                 $set('units_per_blister', null);
                                 $set('blisters_per_box', null);
-                                $set('units_per_box', (int) ($get('units_per_box') ?: 12));
+                                $set('units_per_box', $defSobresBox);
+                                $set('has_box_pack', true);
+                                if ($get('alert_unit') === 'blister') {
+                                    $set('alert_unit', 'unidad');
+                                }
+                            } else {
+                                // Suero, jarabe, crema, gotas, inyectable, otro -> sin blísters ni caja obligatoria
+                                $set('units_per_blister', null);
+                                $set('blisters_per_box', null);
+                                $set('units_per_box', null);
+                                $set('has_box_pack', false);
+                                $set('initial_blisters', 0);
+                                $set('initial_boxes', 0);
+                                $set('alert_unit', 'unidad');
                             }
 
                             static::applyPackaging($set, $get, $operation);
                         }
                     })
-                    ->helperText('Tabletas/Cápsulas sugieren blísters y caja (puedes ajustar las cantidades en "Empaque y conversiones"). Polvo/Sobres sugiere Sobre y Caja.'),
-                TextInput::make('base_unit_name')
-                    ->label('Unidad mínima (base)')
-                    ->placeholder('Tableta, Cápsula, Sobre, Frasco...')
-                    ->default('Unidad')
-                    ->required()
-                    ->maxLength(50),
-                TextInput::make('name')
-                    ->label('Nombre comercial')
-                    ->required()
-                    ->maxLength(255)
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug((string) $state))),
-                TextInput::make('slug')
-                    ->label('Slug (URL)')
-                    ->required()
-                    ->unique(ignoreRecord: true)
-                    ->maxLength(255),
+                    ->helperText('El formulario solo te mostrará las opciones que aplican (por ejemplo, si eliges Suero o Jarabe no aparecerán blísters).'),
                 Select::make('category_id')
                     ->label('Categoría')
                     ->relationship('category', 'name')
@@ -269,21 +281,38 @@ class ProductResource extends Resource
                     ->preload()
                     ->nullable(),
                 TextInput::make('active_ingredient')
-                    ->label('Principio activo')
+                    ->label('Principio activo (opcional)')
+                    ->placeholder('Ej. Acetaminofén, Ibuprofeno...')
                     ->maxLength(255),
                 TextInput::make('shelf_location')
                     ->label('Ubicación / Estantería')
                     ->placeholder('Ej. I1, A8, D1, L2')
                     ->maxLength(100)
-                    ->helperText('Estante o lugar donde se guarda este medicamento (visible en Productos y en Caja).'),
+                    ->helperText('Estante o lugar donde se guarda (se ve en Productos y en Caja).'),
+                TextInput::make('base_unit_name')
+                    ->label('¿Cómo se cuenta por unidad?')
+                    ->placeholder('Tableta, Cápsula, Sobre, Frasco...')
+                    ->default('Unidad')
+                    ->required()
+                    ->maxLength(50),
+                TextInput::make('sku')
+                    ->label('Código interno (opcional)')
+                    ->placeholder('Déjalo vacío para generarlo solo')
+                    ->unique(ignoreRecord: true)
+                    ->maxLength(64),
                 Toggle::make('requires_prescription')
                     ->label('Requiere receta médica')
                     ->default(false),
                 Toggle::make('is_active')
-                    ->label('Activo')
+                    ->label('Activo (visible para vender)')
                     ->default(true),
-                Section::make('Empaque y conversiones')
-                    ->description('Guía: indica cuántas pastillas/unidades trae 1 blíster (ej. 10 o 20) y cuántos blísters trae 1 caja (ej. 4 o 10). El sistema calcula y descuenta automáticamente al vender por unidad, blíster o caja.')
+                Section::make('Empaque y conversiones (solo lo que aplica a este producto)')
+                    ->description(fn (Get $get): string => match (true) {
+                        Product::usesBlisters($get('pharmaceutical_form')) => 'Indica cuántas pastillas/cápsulas trae 1 blíster y cuántos blísters trae 1 caja. El sistema convierte solo al vender y al contar.',
+                        $get('pharmaceutical_form') === 'polvo_sobre' => 'Indica cuántos sobres trae 1 caja (si no vendes por caja, puedes dejarlo vacío).',
+                        default => 'Este tipo de producto se vende por unidad (frasco, tubo, ampolla o bolsa). Solo activa el interruptor si también manejas cajas cerradas.',
+                    })
+                    ->visible(fn (Get $get): bool => filled($get('pharmaceutical_form')))
                     ->columnSpanFull()
                     ->columns(3)
                     ->schema([
@@ -292,6 +321,7 @@ class ProductResource extends Resource
                             ->placeholder('Ej. 10 o 20')
                             ->numeric()
                             ->minValue(1)
+                            ->visible(fn (Get $get): bool => Product::usesBlisters($get('pharmaceutical_form')))
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, Get $get, string $operation) => static::applyPackaging($set, $get, $operation)),
                         TextInput::make('blisters_per_box')
@@ -299,13 +329,31 @@ class ProductResource extends Resource
                             ->placeholder('Ej. 4 o 10')
                             ->numeric()
                             ->minValue(1)
+                            ->visible(fn (Get $get): bool => Product::usesBlisters($get('pharmaceutical_form')))
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, Get $get, string $operation) => static::applyPackaging($set, $get, $operation)),
+                        Toggle::make('has_box_pack')
+                            ->label('¿También se maneja por caja cerrada?')
+                            ->default(fn (?Product $record): bool => (int) ($record?->units_per_box ?? 0) > 1)
+                            ->dehydrated(false)
+                            ->live()
+                            ->afterStateUpdated(function (bool $state, Set $set, Get $get, string $operation): void {
+                                if (! $state) {
+                                    $set('units_per_box', null);
+                                    $set('initial_boxes', 0);
+                                    if ($get('alert_unit') === 'caja') {
+                                        $set('alert_unit', 'unidad');
+                                    }
+                                }
+                                static::applyPackaging($set, $get, $operation);
+                            })
+                            ->visible(fn (Get $get): bool => filled($get('pharmaceutical_form')) && ! Product::usesBoxByDefault($get('pharmaceutical_form'))),
                         TextInput::make('units_per_box')
-                            ->label('Unidades por caja')
-                            ->placeholder('Ej. 100')
+                            ->label(fn (Get $get): string => $get('pharmaceutical_form') === 'polvo_sobre' ? 'Sobres por caja' : 'Unidades por caja')
+                            ->placeholder('Ej. 12 o 100')
                             ->numeric()
                             ->minValue(1)
+                            ->visible(fn (Get $get): bool => Product::usesBoxByDefault($get('pharmaceutical_form')) || (bool) $get('has_box_pack'))
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, Get $get, string $operation) => static::applyPackaging($set, $get, $operation))
                             ->helperText(function (Get $get): string {
@@ -316,13 +364,13 @@ class ProductResource extends Resource
                                     return 'Se calcula solo si llenas unidades por blíster y blísters por caja.';
                                 }
 
-                                return $perBlister > 0
+                                return (Product::usesBlisters($get('pharmaceutical_form')) && $perBlister > 0)
                                     ? '1 Caja = ' . intdiv($perBox, max(1, $perBlister)) . " blísters = {$perBox} unidades"
                                     : "1 Caja = {$perBox} unidades";
                             }),
                     ]),
-                Section::make('Alerta de stock bajo (parametrizable)')
-                    ->description('Guía: define el mínimo en Cajas, Blísters o Unidades. Ej.: "6 Blísters" avisará cuando queden 6 blísters o menos (1 caja y media si cada caja trae 4 blísters).')
+                Section::make('Alerta de stock bajo (¿cuándo quieres que te avise?)')
+                    ->description('Define desde qué cantidad mínima el sistema mostrará una alerta en Inicio.')
                     ->columnSpanFull()
                     ->columns(2)
                     ->schema([
@@ -330,13 +378,13 @@ class ProductResource extends Resource
                             ->label('Avisar cuando queden igual o menos de')
                             ->numeric()
                             ->minValue(0)
-                            ->default(10)
+                            ->default($defAlertQty)
                             ->required()
                             ->live(onBlur: true),
                         Select::make('alert_unit')
-                            ->label('Unidad de la alerta')
-                            ->options(Product::alertUnits())
-                            ->default('unidad')
+                            ->label('Contado en')
+                            ->options(fn (Get $get): array => Product::alertUnitsForForm($get('pharmaceutical_form'), (int) $get('units_per_box')))
+                            ->default($defAlertUnit)
                             ->required()
                             ->live()
                             ->helperText(function (Get $get): string {
@@ -347,11 +395,11 @@ class ProductResource extends Resource
                                     default => 1,
                                 };
 
-                                return 'Equivale a ' . ((int) $get('alert_quantity') * $perUnit) . ' unidades base.';
+                                return 'Equivale a ' . ((int) $get('alert_quantity') * $perUnit) . ' ' . mb_strtolower((string) ($get('base_unit_name') ?: 'unidades')) . '(s).';
                             }),
                     ]),
-                Section::make('Existencias iniciales (cantidad que hay en bodega)')
-                    ->description('Guía: ingresa aquí cuánto stock tienes al registrar el medicamento (puedes combinar cajas, blísters sueltos y unidades sueltas). Después puedes sumar más en cualquier momento con el botón "Ingresar existencias".')
+                Section::make('Existencias iniciales (cantidad que tienes hoy)')
+                    ->description('Ingresa cuánto stock hay al guardar este medicamento. Más adelante podrás sumar más con el botón "Ingresar existencias".')
                     ->columnSpanFull()
                     ->columns(3)
                     ->visibleOn('create')
@@ -371,76 +419,86 @@ class ProductResource extends Resource
                             ->numeric()
                             ->minValue(0)
                             ->default(0)
+                            ->visible(fn (Get $get): bool => Product::usesBoxByDefault($get('pharmaceutical_form')) || (bool) $get('has_box_pack') || (int) $get('units_per_box') > 1)
                             ->live(onBlur: true),
                         TextInput::make('initial_blisters')
                             ->label('Blísters sueltos')
                             ->numeric()
                             ->minValue(0)
                             ->default(0)
+                            ->visible(fn (Get $get): bool => Product::usesBlisters($get('pharmaceutical_form')))
                             ->live(onBlur: true),
                         TextInput::make('initial_units')
-                            ->label('Pastillas / unidades sueltas')
+                            ->label(fn (Get $get): string => match (true) {
+                                Product::usesBlisters($get('pharmaceutical_form')) => 'Pastillas / cápsulas sueltas',
+                                $get('pharmaceutical_form') === 'polvo_sobre' => 'Sobres sueltos',
+                                default => 'Cantidad (' . ($get('base_unit_name') ?: 'Unidades') . ')',
+                            })
                             ->numeric()
                             ->minValue(0)
                             ->default(0)
                             ->live(onBlur: true)
                             ->helperText(function (Get $get): string {
-                                $boxes = max(0, (int) $get('initial_boxes'));
-                                $blisters = max(0, (int) $get('initial_blisters'));
+                                $boxes = (Product::usesBoxByDefault($get('pharmaceutical_form')) || (bool) $get('has_box_pack') || (int) $get('units_per_box') > 1)
+                                    ? max(0, (int) $get('initial_boxes'))
+                                    : 0;
+                                $blisters = Product::usesBlisters($get('pharmaceutical_form'))
+                                    ? max(0, (int) $get('initial_blisters'))
+                                    : 0;
                                 $units = max(0, (int) $get('initial_units'));
                                 $perBox = max(1, (int) $get('units_per_box'));
                                 $perBlister = max(1, (int) $get('units_per_blister'));
                                 $total = ($boxes * $perBox) + ($blisters * $perBlister) + $units;
 
-                                return "Total a ingresar: {$total} unidades base.";
+                                return "Total a ingresar: {$total} " . mb_strtolower((string) ($get('base_unit_name') ?: 'unidades')) . '(s).';
                             }),
                         TextInput::make('initial_batch_number')
-                            ->label('Número de lote')
+                            ->label('Número de lote (opcional)')
                             ->placeholder('Ej. LOTE-2027A')
                             ->maxLength(100),
                         DatePicker::make('initial_expiration_date')
                             ->label('Fecha de vencimiento')
                             ->default(fn () => now()->addYear()->toDateString()),
                         TextInput::make('initial_cost_price')
-                            ->label('Costo por unidad base (opcional)')
+                            ->label('Costo por unidad (opcional)')
                             ->numeric()
                             ->prefix('Q')
                             ->minValue(0)
                             ->default(0),
                     ]),
                 Textarea::make('therapeutic_use')
-                    ->label('Uso terapéutico (¿Para qué sirve?)')
+                    ->label('¿Para qué sirve? (uso terapéutico)')
                     ->placeholder('Ej. Alivio de dolor leve a moderado, fiebre y malestar general...')
                     ->rows(2)
                     ->columnSpanFull(),
                 Textarea::make('dosage_instructions')
-                    ->label('Dosis recomendada / Posología')
-                    ->placeholder('Ej. Adultos: 1 tableta cada 8 horas después de los alimentos (máx. 4 g/día).')
+                    ->label('Dosis recomendada / cómo se toma')
+                    ->placeholder('Ej. Adultos: 1 tableta cada 8 horas después de los alimentos.')
                     ->rows(2)
                     ->columnSpanFull(),
                 Textarea::make('description')
-                    ->label('Notas / Descripción adicional')
+                    ->label('Notas adicionales (opcional)')
                     ->rows(2)
                     ->columnSpanFull(),
                 Repeater::make('presentations')
                     ->relationship()
-                    ->label('Presentaciones y Precios de Venta (Unidad / Medio Blíster / Blíster / Caja / Sobre)')
-                    ->helperText('Guía: Define el precio de cada presentación que se vende en Caja. Las unidades de Blíster, Medio Blíster y Caja se sincronizan con "Empaque y conversiones".')
-                    ->addActionLabel('Agregar presentación (Unidad / Blíster / Caja / Sobre)')
+                    ->label('Presentaciones y Precios de Venta')
+                    ->helperText('Guía: Aquí pones el precio de venta de cada forma en que entregas el producto en Caja.')
+                    ->addActionLabel('Agregar presentación')
                     ->addAction(fn (Action $action): Action => $action->color('primary')->outlined(false)->icon(Heroicon::OutlinedPlusCircle))
                     ->minItems(1)
                     ->columnSpanFull()
                     ->columns(3)
                     ->schema([
                         TextInput::make('name')
-                            ->label('Nombre presentación')
-                            ->placeholder('Ej. Unidad, Medio Blíster, Blíster x10, Caja x100, Sobre')
+                            ->label('Nombre de venta')
+                            ->placeholder('Ej. Frasco, Unidad, Blíster, Caja, Sobre')
                             ->required()
                             ->maxLength(100),
                         Select::make('pack_type')
                             ->label('Tipo de empaque')
-                            ->options(Product::packTypes())
-                            ->default('otro')
+                            ->options(fn (Get $get): array => Product::packTypesForForm($get('../../pharmaceutical_form')))
+                            ->default('unidad')
                             ->live()
                             ->afterStateUpdated(function (?string $state, Set $set, Get $get): void {
                                 $perBlister = (int) $get('../../units_per_blister');
@@ -459,7 +517,7 @@ class ProductResource extends Resource
                                 }
                             }),
                         TextInput::make('units_per_pack')
-                            ->label('Unidades base por paquete')
+                            ->label('Cuántas unidades descuenta')
                             ->numeric()
                             ->minValue(1)
                             ->default(1)
@@ -470,17 +528,17 @@ class ProductResource extends Resource
                             })
                             ->required(),
                         TextInput::make('price')
-                            ->label('Precio venta')
+                            ->label('Precio de venta')
                             ->numeric()
                             ->prefix('Q')
                             ->minValue(0)
                             ->required(),
                         TextInput::make('barcode')
-                            ->label('Código de barras')
+                            ->label('Código de barras (opcional)')
                             ->unique(ignoreRecord: true)
                             ->maxLength(64),
                         Toggle::make('is_default_pos')
-                            ->label('Predeterminado POS')
+                            ->label('Principal en Caja')
                             ->default(false),
                         Toggle::make('sell_online')
                             ->label('Visible Tienda Online')
@@ -490,11 +548,15 @@ class ProductResource extends Resource
                             ->label('Activa')
                             ->default(true),
                     ]),
-                KeyValue::make('extra_attributes')
-                    ->label('Parámetros adicionales')
-                    ->keyLabel('Parámetro')
-                    ->valueLabel('Valor')
-                    ->columnSpanFull(),
+                Section::make('Parámetros adicionales (avanzado — opcional)')
+                    ->collapsed()
+                    ->columnSpanFull()
+                    ->schema([
+                        KeyValue::make('extra_attributes')
+                            ->label('Datos extra')
+                            ->keyLabel('Parámetro')
+                            ->valueLabel('Valor'),
+                    ]),
             ]);
     }
 
@@ -666,14 +728,18 @@ class ProductResource extends Resource
                             ->label('Cajas')
                             ->numeric()
                             ->minValue(0)
-                            ->default(0),
+                            ->default(0)
+                            ->visible(fn (Product $record): bool => (int) $record->units_per_box > 1),
                         TextInput::make('blisters')
                             ->label('Blísters sueltos')
                             ->numeric()
                             ->minValue(0)
-                            ->default(0),
+                            ->default(0)
+                            ->visible(fn (Product $record): bool => Product::usesBlisters($record->pharmaceutical_form) && (int) $record->units_per_blister > 1),
                         TextInput::make('units')
-                            ->label('Pastillas / unidades sueltas')
+                            ->label(fn (Product $record): string => Product::usesBlisters($record->pharmaceutical_form)
+                                ? 'Pastillas / cápsulas sueltas'
+                                : 'Cantidad (' . ($record->base_unit_name ?: 'Unidades') . ')')
                             ->numeric()
                             ->minValue(0)
                             ->default(0),

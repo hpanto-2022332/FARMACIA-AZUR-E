@@ -10,6 +10,7 @@ use App\Services\CashSessionService;
 use App\Services\DiscountService;
 use App\Services\FelService;
 use App\Services\OrderService;
+use App\Services\SystemSettingsService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -96,6 +97,19 @@ class PosCashierPage extends Page
         } else {
             $this->branchId = Branch::query()->where('is_active', true)->orderBy('id')->value('id');
         }
+
+        $this->openingCashAmount = number_format(
+            app(SystemSettingsService::class)->getFloat('default_opening_cash', 500.0),
+            2,
+            '.',
+            ''
+        );
+    }
+
+    #[Computed]
+    public function cashierNotice(): string
+    {
+        return trim((string) app(SystemSettingsService::class)->get('pos_cashier_notice', ''));
     }
 
     public function updatedBranchId(): void

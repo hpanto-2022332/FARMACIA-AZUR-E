@@ -13,6 +13,10 @@ class Dashboard extends BaseDashboard
 {
     use HasFiltersForm;
 
+    protected static ?string $navigationLabel = 'Inicio';
+
+    protected static ?string $title = 'Panel Principal';
+
     public function filtersForm(Schema $schema): Schema
     {
         if (! (auth()->user()?->hasGlobalBranchAccess() ?? false)) {

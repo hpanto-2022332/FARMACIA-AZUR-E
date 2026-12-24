@@ -57,6 +57,34 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $product): void {
+            // Anti-tontos: si no ingresan SKU o slug, se generan solos sin marcar error.
+            if (trim((string) $product->sku) === '') {
+                $candidate = 'MED-' . strtoupper(Str::random(6));
+                while (static::query()->where('sku', $candidate)->exists()) {
+                    $candidate = 'MED-' . strtoupper(Str::random(6));
+                }
+                $product->sku = $candidate;
+            }
+
+            if (trim((string) $product->slug) === '') {
+                $base = Str::slug((string) ($product->name ?: $product->sku)) ?: 'producto';
+                $slug = $base;
+                while (static::query()->where('slug', $slug)->when($product->exists, fn ($q) => $q->whereKeyNot($product->id))->exists()) {
+                    $slug = $base . '-' . Str::lower(Str::random(4));
+                }
+                $product->slug = $slug;
+            }
+
+            // Si NO son tabletas/cápsulas, jamás se guardan blísters.
+            if (! static::usesBlisters($product->pharmaceutical_form)) {
+                $product->units_per_blister = null;
+                $product->blisters_per_box = null;
+
+                if ($product->alert_unit === 'blister') {
+                    $product->alert_unit = 'unidad';
+                }
+            }
+
             // Caja = unidades por blíster x blísters por caja (cuando ambos están definidos).
             if ((int) $product->units_per_blister > 0 && (int) $product->blisters_per_box > 0) {
                 $product->units_per_box = (int) $product->units_per_blister * (int) $product->blisters_per_box;
@@ -185,9 +213,11 @@ class Product extends Model
         };
 
         $isSobre = $form === 'polvo_sobre';
-        $rows = [$make($isSobre ? 'Sobre (Unidad)' : 'Unidad', 'unidad', 1, true)];
+        $isBlisterForm = static::usesBlisters($form);
+        $baseLabel = $isSobre ? 'Sobre (Unidad)' : ($isBlisterForm ? 'Unidad' : static::defaultBaseUnitForForm($form));
+        $rows = [$make($baseLabel, 'unidad', 1, true)];
 
-        if (! $isSobre && $unitsPerBlister >= 2) {
+        if ($isBlisterForm && $unitsPerBlister >= 2) {
             if ($unitsPerBlister % 2 === 0) {
                 $rows[] = $make('Medio Blíster', 'medio_blister', intdiv($unitsPerBlister, 2), false);
             }
@@ -201,6 +231,74 @@ class Product extends Model
         return $rows;
     }
 
+    public static function usesBlisters(?string $form): bool
+    {
+        return in_array($form, ['tableta', 'capsula'], true);
+    }
+
+    public static function usesBoxByDefault(?string $form): bool
+    {
+        return in_array($form, ['tableta', 'capsula', 'polvo_sobre'], true);
+    }
+
+    /**
+     * Unidades permitidas en la alerta según el tipo de producto (ej. un suero no muestra Blísters).
+     *
+     * @return array<string, string>
+     */
+    public static function alertUnitsForForm(?string $form, int $unitsPerBox = 0): array
+    {
+        if (static::usesBlisters($form)) {
+            return [
+                'unidad' => 'Pastillas / cápsulas sueltas',
+                'blister' => 'Blísters',
+                'caja' => 'Cajas',
+            ];
+        }
+
+        if ($form === 'polvo_sobre') {
+            return [
+                'unidad' => 'Sobres',
+                'caja' => 'Cajas',
+            ];
+        }
+
+        $unitLabel = static::defaultBaseUnitForForm($form);
+        $options = ['unidad' => "{$unitLabel}(s) / Unidades"];
+
+        if ($unitsPerBox > 1) {
+            $options['caja'] = 'Cajas';
+        }
+
+        return $options;
+    }
+
+    /**
+     * Tipos de empaque válidos para las presentaciones según el tipo de producto.
+     *
+     * @return array<string, string>
+     */
+    public static function packTypesForForm(?string $form): array
+    {
+        if (static::usesBlisters($form)) {
+            return static::packTypes();
+        }
+
+        if ($form === 'polvo_sobre') {
+            return [
+                'unidad' => 'Sobre (Unidad)',
+                'caja' => 'Caja',
+                'otro' => 'Otro (manual)',
+            ];
+        }
+
+        return [
+            'unidad' => 'Unidad / Frasco / Tubo',
+            'caja' => 'Caja (si aplica)',
+            'otro' => 'Otro (manual)',
+        ];
+    }
+
     /**
      * Formas farmacéuticas disponibles en la farmacia.
      *
@@ -209,10 +307,11 @@ class Product extends Model
     public static function pharmaceuticalForms(): array
     {
         return [
-            'tableta' => 'Tabletas',
+            'tableta' => 'Tabletas / Pastillas',
             'capsula' => 'Cápsulas',
             'polvo_sobre' => 'Polvo / Sobres',
-            'jarabe' => 'Jarabe / Suspensión',
+            'suero' => 'Suero (Frasco / Bolsa)',
+            'jarabe' => 'Jarabe / Suspensión / Líquido',
             'crema' => 'Crema / Ungüento',
             'inyectable' => 'Inyectable / Ampolla',
             'gotas' => 'Gotas',
@@ -229,6 +328,7 @@ class Product extends Model
             'tableta' => 'Tableta',
             'capsula' => 'Cápsula',
             'polvo_sobre' => 'Sobre',
+            'suero' => 'Frasco',
             'jarabe', 'gotas' => 'Frasco',
             'crema' => 'Tubo',
             'inyectable' => 'Ampolla',

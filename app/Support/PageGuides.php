@@ -2,42 +2,76 @@
 
 namespace App\Support;
 
+use App\Services\SystemSettingsService;
+
 class PageGuides
 {
     /**
-     * Devuelve la guía contextual (título, resumen y consejos) de la ruta administrativa actual.
+     * Etiquetas amigables en español de cada pantalla para el editor de guías.
      *
-     * @return array{title: string, summary: string, tips: array<int, string>}|null
+     * @return array<string, string>
      */
-    public static function forRoute(?string $routeName): ?array
+    public static function availableScreens(): array
     {
-        if (! $routeName) {
-            return null;
-        }
+        return [
+            'filament.admin.pages.dashboard' => 'Inicio (Panel Principal)',
+            'filament.admin.pages.pos-cashier-page' => 'Caja / Punto de Venta (POS)',
+            'filament.admin.resources.products.index' => 'Medicamentos y Productos',
+            'filament.admin.resources.inventory-batches.index' => 'Lotes y Vencimientos (FEFO)',
+            'filament.admin.resources.inventory-movements.index' => 'Historial de Movimientos (Kardex)',
+            'filament.admin.resources.laboratories.index' => 'Casas Farmacéuticas',
+            'filament.admin.resources.categories.index' => 'Categorías',
+            'filament.admin.resources.discounts.index' => 'Descuentos Autorizados',
+            'filament.admin.resources.cash-sessions.index' => 'Turnos y Arqueo de Caja',
+            'filament.admin.resources.orders.index' => 'Registro Interno de Ventas',
+            'filament.admin.pages.monthly-accounting-page' => 'Cierre Mensual por Sede',
+            'filament.admin.pages.inventory-excel-import-page' => 'Respaldos y Limpieza de Inventario',
+            'filament.admin.resources.branches.index' => 'Sucursales',
+            'filament.admin.resources.users.index' => 'Usuarios y Roles',
+            'filament.admin.pages.system-settings-page' => 'Parametrización y Guías',
+            'filament.admin.auth.profile' => 'Mi Perfil y Contraseña',
+        ];
+    }
 
-        $guides = [
+    /**
+     * Guías originales (respaldo si el Super Admin no las ha editado).
+     *
+     * @return array<string, array{title: string, summary: string, tips: array<int, string>}>
+     */
+    public static function defaultGuides(): array
+    {
+        return [
             'filament.admin.pages.dashboard' => [
-                'title' => 'Panel Principal (Dashboard)',
-                'summary' => 'Aquí ves el estado general del inventario y tu sesión activa según tu rol y sucursal asignada.',
+                'title' => 'Panel Principal',
+                'summary' => 'Aquí ves el estado general del inventario, productos por agotarse y tu sesión activa según tu sucursal.',
                 'tips' => [
-                    'Los indicadores muestran medicamentos activos, lotes con stock bajo y lotes próximos a vencer (30, 60 y 90 días).',
-                    'Si eres Super Admin o Supervisora ves datos de ambas sucursales; si eres empleada de sucursal ves únicamente los de tu sucursal.',
+                    'Los indicadores muestran medicamentos activos, existencias totales, productos por agotarse y próximos a vencer.',
+                    'Si eres Super Admin o Supervisora puedes filtrar por Sumpango, Ciudad de Guatemala o ver ambas sedes.',
+                ],
+            ],
+            'filament.admin.pages.pos-cashier-page' => [
+                'title' => 'Caja / Punto de Venta',
+                'summary' => 'Registra ventas rápidas únicamente de los productos con existencias en la sucursal seleccionada.',
+                'tips' => [
+                    '1) Abre tu turno con el fondo inicial. 2) Escanea el código de barras o busca por nombre, uso o ubicación.',
+                    'Si el administrador creó un descuento autorizado, selecciónalo en el ticket y revisa su condición antes de cobrar.',
+                    'Al cerrar tu turno, cuenta el efectivo físico e ingrésalo en el arqueo ciego.',
                 ],
             ],
             'filament.admin.resources.branches.index' => [
                 'title' => 'Gestión de Sucursales',
-                'summary' => 'Administra las sedes físicas de Farmacia AZUR-E S.A. (Sumpango y Ciudad de Guatemala) y su configuración fiscal. Solo visible para el Super Admin.',
+                'summary' => 'Administra las sedes físicas de Farmacia AZUR-E S.A. (Sumpango y Ciudad de Guatemala). Solo visible para el Super Admin.',
                 'tips' => [
-                    'Cada sucursal mantiene su propio inventario por lotes y turnos de caja.',
-                    'Los datos de establecimiento SAT quedan guardados para cuando la empresa active facturación electrónica FEL.',
+                    'Cada sucursal mantiene su propio inventario por lotes y sus propios turnos de caja.',
                 ],
             ],
             'filament.admin.resources.users.index' => [
-                'title' => 'Usuarios Internos, Roles y Contraseñas',
-                'summary' => 'Registra y controla las cuentas de empleados (no existe registro público). Solo el Super Admin tiene acceso aquí.',
+                'title' => 'Usuarios Internos, Roles e Historial',
+                'summary' => 'Registra cuentas de empleados, revisa su historial de ventas y restablece contraseñas olvidadas.',
                 'tips' => [
                     'Asigna una sucursal específica a cada empleada o déjala en "Ambas sucursales" para supervisoras y Super Admin.',
-                    'Si un empleado olvida su contraseña, usa el botón "Cambiar contraseña" directamente en su fila sin necesidad de correo electrónico.',
+                    'Haz clic en "Historial de ventas" para ver qué vendió cada empleado y a qué hora.',
+                    'Si un empleado olvida su contraseña, usa "Cambiar contraseña" en su fila sin necesidad de correo.',
                 ],
             ],
             'filament.admin.resources.categories.index' => [
@@ -56,90 +90,101 @@ class PageGuides
             ],
             'filament.admin.resources.products.index' => [
                 'title' => 'Catálogo de Medicamentos, Empaque, Precios y Existencias',
-                'summary' => 'Registra medicamentos con su foto opcional, empaque (unidades por blíster y blísters por caja), alerta de stock bajo parametrizable, precios y existencias iniciales por sucursal.',
+                'summary' => 'Paso 1: escribe el nombre. Paso 2: elige si es Tabletas, Cápsulas, Polvo/Sobres, Suero, Jarabe, etc. El formulario solo te mostrará las opciones que sí aplican a ese producto.',
                 'tips' => [
-                    'En "Empaque y conversiones" indica cuántas pastillas trae 1 blíster y cuántos blísters trae 1 caja. Al crear o usar "Ingresar existencias" puedes combinar cajas, blísters y unidades sueltas.',
-                    'En "Alerta de stock bajo" elige Cajas, Blísters o Unidades (ej. 6 Blísters = 1 caja y media). El tablero muestra qué productos llegaron a ese mínimo.',
-                    'Usa el botón "Precios" en cada fila para actualizar precios rápidamente, y ten presente que solo el Super Admin puede eliminar productos sin ventas.',
+                    'Para Tabletas o Cápsulas podrás indicar unidades por blíster y blísters por caja. Para Sueros, Jarabes o Cremas solo ingresa cuántos frascos/tubos hay.',
+                    'Usa el botón "Ingresar existencias" en cada fila para sumar stock nuevo en cualquier momento.',
+                    'Usa "Precios" en cada fila para cambiar precios rápido. Solo el Super Admin puede eliminar productos sin ventas.',
                 ],
             ],
             'filament.admin.resources.inventory-batches.index' => [
-                'title' => 'Inventario por Lotes y Vencimientos (FEFO)',
-                'summary' => 'Controla las existencias reales por lote, fecha de vencimiento, ubicación y sucursal aplicando FEFO (Primero en vencer, primero en salir).',
+                'title' => 'Inventario por Lotes y Vencimientos',
+                'summary' => 'Controla las existencias reales por lote, fecha de vencimiento y ubicación en cada sucursal.',
                 'tips' => [
-                    'En "Registrar nuevo lote" puedes pistolear el código de barras para seleccionar el producto y su presentación automáticamente.',
-                    'Si ingresas por presentación (ej. 5 x Caja x100), el sistema convierte a unidades base (500 pastillas) y registra la entrada en el Kardex.',
-                    'Usa "Movimiento / Ajuste" para entradas manuales, mermas o bajas por vencimiento. Solo el Super Administrador puede eliminar lotes sin ventas ni traslados.',
+                    'El sistema descuenta automáticamente primero el lote que vence antes (FEFO).',
+                    'Usa "Movimiento / Ajuste" para entradas manuales, mermas o bajas por vencimiento. Solo el Super Admin puede eliminar lotes sin ventas.',
                 ],
             ],
             'filament.admin.resources.inventory-movements.index' => [
-                'title' => 'Kardex de Auditoría (Inmutable)',
-                'summary' => 'Historial completo e inalterable de cada entrada, salida, venta en mostrador, ajuste e importación.',
+                'title' => 'Historial de Movimientos (Kardex)',
+                'summary' => 'Registro completo e inalterable de cada entrada, salida, venta en mostrador y ajuste.',
                 'tips' => [
-                    'Por seguridad y auditoría contable, ningún usuario (ni el Super Admin) puede editar ni borrar registros del Kardex.',
-                    'Usa los filtros superiores para revisar movimientos por sucursal o por tipo (Venta POS, Entrada, Ajuste, Devolución).',
-                ],
-            ],
-            'filament.admin.resources.stock-transfers.index' => [
-                'title' => 'Traslados entre Sucursales',
-                'summary' => 'Envía mercadería de una sucursal a otra (por ejemplo de Sumpango a Ciudad de Guatemala) conservando lote, costo y vencimiento.',
-                'tips' => [
-                    '1) Solicita el traslado eligiendo sucursal origen, destino y lotes FEFO. 2) Origen presiona "Despachar (Salida)" (descuenta origen).',
-                    '3) Cuando llega físicamente a destino, destino presiona "Recibir (Entrada)" para sumar el lote y cerrar el Kardex.',
+                    'Por seguridad y auditoría contable, ningún usuario puede editar ni borrar registros del historial.',
                 ],
             ],
             'filament.admin.resources.orders.index' => [
                 'title' => 'Registro Interno de Ventas por Sede (Exclusivo Super Admin)',
-                'summary' => 'Consulta interna separada en pestañas para Sumpango y Ciudad de Guatemala, mostrando fecha, hora, empleado, productos vendidos, descuentos y tickets de 80 mm.',
+                'summary' => 'Consulta interna separada en pestañas para Sumpango y Ciudad de Guatemala, mostrando fecha, hora, empleado, productos vendidos y descuentos.',
                 'tips' => [
-                    'Usa las pestañas superiores para revisar por separado Sumpango y Ciudad de Guatemala, y filtra por empleado o rango de fechas.',
-                    'Usa "Anular Venta" solo para revertir una operación: devuelve el stock al lote FEFO y registra la devolución en Kardex.',
+                    'Usa las pestañas superiores para revisar por separado Sumpango y Ciudad de Guatemala, y filtra por empleado o fechas.',
+                    'Usa "Anular Venta" solo para revertir una operación: devuelve el stock al lote y registra la devolución.',
                 ],
             ],
             'filament.admin.resources.discounts.index' => [
                 'title' => 'Descuentos Autorizados',
                 'summary' => 'Crea promociones o descuentos por porcentaje o monto fijo con una instrucción clara que verán las empleadas en Caja.',
                 'tips' => [
-                    'Solo el Super Admin crea, edita o elimina descuentos; las empleadas únicamente pueden elegir los que el sistema valide como elegibles en Caja.',
-                    'Puedes limitar cada descuento por compra mínima, sucursal, fechas de vigencia o productos específicos.',
+                    'Solo el Super Admin crea, edita o elimina descuentos; las empleadas solo pueden elegir los que cumplan las reglas.',
                 ],
             ],
             'filament.admin.pages.inventory-excel-import-page' => [
                 'title' => 'Respaldos y Limpieza de Inventario',
                 'summary' => 'Crea respaldos del inventario y, solo el Super Admin, limpia el inventario cargado anteriormente desde Google Sheets / Excel.',
                 'tips' => [
-                    'La carga desde Google Sheets / Excel está desactivada: el inventario se ingresa manualmente desde "Medicamentos y Productos" con el botón "Ingresar existencias".',
-                    'Antes de limpiar, el sistema guarda un respaldo automático (tipo PRE_PURGE) que puedes restaurar desde la tabla de respaldos.',
-                    'La limpieza conserva los productos y lotes que ya tienen ventas, devoluciones o traslados para no perder el historial contable.',
+                    'La carga automática desde Google Sheets / Excel está desactivada: el inventario se ingresa manualmente desde "Medicamentos y Productos".',
+                    'Antes de limpiar, el sistema guarda un respaldo automático que puedes restaurar desde la tabla de respaldos.',
                 ],
             ],
             'filament.admin.resources.cash-sessions.index' => [
                 'title' => 'Turnos, Corte Z y Ventas por Turno',
-                'summary' => 'Controla aperturas de turno por sede, ingresos/retiros menores, cierres con arqueo ciego, Corte Z y el detalle de ventas realizadas por cada empleado en su turno.',
+                'summary' => 'Controla aperturas de turno por sede, ingresos/retiros menores, cierres con arqueo ciego y el detalle de ventas de cada empleado.',
                 'tips' => [
-                    'Haz clic en "Ver ventas del turno" para revisar cada venta registrada en ese turno con la hora exacta y los productos vendidos.',
-                    'Al cerrar el turno se habilitan "Corte Z" (ticket térmico 80 mm) y "Excel" (detalle completo con logotipo).',
+                    'Haz clic en "Ver ventas del turno" para revisar cada venta registrada en ese turno con su hora exacta y productos.',
+                    'Al cerrar el turno se habilitan "Corte Z" (ticket 80 mm) y "Excel" con logotipo.',
                 ],
             ],
             'filament.admin.pages.monthly-accounting-page' => [
                 'title' => 'Cierre Mensual Contable por Sede',
-                'summary' => 'Muestra las ventas, descuentos, métodos de pago y cierres de caja separados para Sumpango y Ciudad de Guatemala, cada uno con su propio botón de cierre y Excel.',
+                'summary' => 'Muestra las ventas, descuentos, métodos de pago y cierres de caja separados para Sumpango y Ciudad de Guatemala.',
                 'tips' => [
-                    'Cada sede tiene su propia tabla de ventas, su propio botón "Cerrar mes" y su propia descarga de Excel (.xlsx) con el logotipo oficial.',
-                    'Al final encontrarás un bloque plegable de solo lectura con el resumen consolidado de ambas sedes.',
+                    'Cada sede tiene su propia tabla de ventas, su propio botón "Cerrar mes" y su propia descarga de Excel (.xlsx).',
+                ],
+            ],
+            'filament.admin.pages.system-settings-page' => [
+                'title' => 'Parametrización del Sistema e Instrucciones',
+                'summary' => 'Edita reglas generales, valores sugeridos de empaque/alertas, el aviso fijo de Caja y las guías que aparecen en cada pantalla.',
+                'tips' => [
+                    'Cualquier cambio en los parámetros o guías se refleja al instante para todas las empleadas y supervisoras.',
+                    'Si editas una guía y quieres volver al texto original, pulsa "Restablecer texto original".',
                 ],
             ],
             'filament.admin.auth.profile' => [
                 'title' => 'Mi Perfil y Cambio de Contraseña',
                 'summary' => 'Actualiza tu nombre visible y cambia tu contraseña personal en cualquier momento.',
                 'tips' => [
-                    'Si eres empleada o supervisora, puedes cambiar tu nombre y contraseña aquí mismo (tu correo de acceso queda protegido y solo lo cambia el Super Administrador).',
                     'Si olvidaste tu contraseña y no puedes entrar, pide al Super Administrador que la restablezca desde Usuarios y Roles.',
                 ],
             ],
         ];
+    }
 
-        return $guides[$routeName] ?? null;
+    /**
+     * Devuelve la guía contextual de la ruta (prioriza textos personalizados por el Super Admin).
+     *
+     * @return array{title: string, summary: string, tips: array<int, string>}|null
+     */
+    public static function forRoute(?string $routeName): ?array
+    {
+        if (! $routeName) {
+            return null;
+        }
+
+        $override = app(SystemSettingsService::class)->getGuideOverride($routeName);
+        if ($override !== null) {
+            return $override;
+        }
+
+        return static::defaultGuides()[$routeName] ?? null;
     }
 
     public static function forCurrentRoute(): ?array

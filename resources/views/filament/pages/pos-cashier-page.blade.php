@@ -9,6 +9,16 @@
         }"
         style="display: flex; flex-direction: column; gap: 1.25rem;"
     >
+        @if ($this->cashierNotice !== '')
+            <div class="azur-glass-banner" style="border-left: 4px solid #386DC3;">
+                <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.15rem;">
+                    Instrucción de Administración
+                </div>
+                <div style="font-size: 0.85rem; line-height: 1.4;">
+                    {{ $this->cashierNotice }}
+                </div>
+            </div>
+        @endif
         {{-- Barra superior organizada en bloques con botón de ojo para mostrar/ocultar explicaciones --}}
         <x-filament::section>
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap;">

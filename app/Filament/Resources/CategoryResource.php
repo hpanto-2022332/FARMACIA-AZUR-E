@@ -95,13 +95,6 @@ class CategoryResource extends Resource
                 TextInput::make('name')
                     ->label('Nombre')
                     ->required()
-                    ->maxLength(255)
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug((string) $state))),
-                TextInput::make('slug')
-                    ->label('Slug (URL)')
-                    ->required()
-                    ->unique(ignoreRecord: true)
                     ->maxLength(255),
                 Select::make('parent_id')
                     ->label('Categoría padre')
@@ -128,8 +121,9 @@ class CategoryResource extends Resource
                     ->placeholder('Principal')
                     ->badge(),
                 TextColumn::make('slug')
-                    ->label('Slug')
-                    ->searchable(),
+                    ->label('Código URL')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('products_count')
                     ->label('Productos')
                     ->counts('products')

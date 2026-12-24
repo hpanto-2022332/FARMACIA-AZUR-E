@@ -218,10 +218,10 @@
         <div class="divider"></div>
         <div class="center" style="font-size: 11px;">
             @if ($isFelCertified)
-                Factura Electrónica FEL — ¡Gracias por su compra!
+                Factura Electrónica FEL — {{ app(\App\Services\SystemSettingsService::class)->get('receipt_footer_message', '¡Gracias por su compra!') }}
             @else
                 Documento interno de control — Pendiente de certificación FEL.<br>
-                ¡Gracias por su preferencia!
+                {{ app(\App\Services\SystemSettingsService::class)->get('receipt_footer_message', '¡Gracias por su preferencia!') }}
             @endif
         </div>
     </div>
