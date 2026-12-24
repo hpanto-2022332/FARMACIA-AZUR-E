@@ -4,13 +4,95 @@ namespace App\Services;
 
 use App\Models\InventoryBatch;
 use App\Models\InventoryMovement;
+use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Models\StockTransfer;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 class InventoryService
 {
+    /**
+     * Elimina de forma segura un lote de inventario (uso exclusivo Super Admin).
+     * Bloquea la eliminación si existen ventas, devoluciones o traslados asociados.
+     */
+    public function deleteInventoryBatchAsAdmin(InventoryBatch $batch): void
+    {
+        $hasSalesOrReturns = InventoryMovement::query()
+            ->where('inventory_batch_id', $batch->id)
+            ->whereIn('type', ['venta_pos', 'venta_online', 'devolucion'])
+            ->exists();
+
+        $hasTransfers = DB::table('stock_transfer_items')
+            ->where('inventory_batch_id', $batch->id)
+            ->exists();
+
+        if ($hasSalesOrReturns || $hasTransfers) {
+            throw new RuntimeException(
+                'No se puede eliminar este lote porque tiene ventas o traslados registrados en Kardex. Usa "Movimiento / Ajuste" o baja por vencimiento.'
+            );
+        }
+
+        DB::transaction(function () use ($batch): void {
+            InventoryMovement::query()
+                ->where('inventory_batch_id', $batch->id)
+                ->delete();
+
+            $batch->delete();
+        });
+    }
+
+    /**
+     * Elimina de forma segura un producto del catálogo junto con sus lotes sin ventas (uso exclusivo Super Admin).
+     * Bloquea la eliminación si el producto ya tiene ventas o traslados históricos.
+     */
+    public function deleteProductAsAdmin(Product $product): void
+    {
+        $hasOrders = DB::table('order_items')
+            ->where('product_id', $product->id)
+            ->exists();
+
+        $hasTransfers = DB::table('stock_transfer_items')
+            ->where('product_id', $product->id)
+            ->exists();
+
+        if ($hasOrders || $hasTransfers) {
+            throw new RuntimeException(
+                'No se puede eliminar este producto porque ya tiene ventas o traslados registrados. Desactívalo con el interruptor "Activo" para ocultarlo de Caja.'
+            );
+        }
+
+        DB::transaction(function () use ($product): void {
+            $batchIds = InventoryBatch::query()
+                ->where('product_id', $product->id)
+                ->pluck('id');
+
+            if ($batchIds->isNotEmpty()) {
+                $hasSalesMovements = InventoryMovement::query()
+                    ->whereIn('inventory_batch_id', $batchIds)
+                    ->whereIn('type', ['venta_pos', 'venta_online', 'devolucion'])
+                    ->exists();
+
+                if ($hasSalesMovements) {
+                    throw new RuntimeException(
+                        'No se puede eliminar este producto porque sus lotes tienen ventas o devoluciones registradas en Kardex. Desactívalo con el interruptor "Activo" para ocultarlo de Caja.'
+                    );
+                }
+
+                InventoryMovement::query()
+                    ->whereIn('inventory_batch_id', $batchIds)
+                    ->delete();
+
+                InventoryBatch::query()
+                    ->whereIn('id', $batchIds)
+                    ->delete();
+            }
+
+            $product->delete();
+        });
+    }
+
     /**
      * Registra el ingreso de un lote nuevo (o suma stock si el lote ya existe en esa sucursal)
      * convirtiendo automáticamente si se eligió una presentación (ej. Cajas -> unidades base)

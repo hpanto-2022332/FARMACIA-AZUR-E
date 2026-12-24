@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -24,6 +25,7 @@ class Product extends Model
         'description',
         'therapeutic_use',
         'dosage_instructions',
+        'shelf_location',
         'extra_attributes',
         'price',
         'image_path',
@@ -41,6 +43,17 @@ class Product extends Model
             'is_active' => 'boolean',
             'extra_attributes' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Product $product): void {
+            if ($product->wasChanged('shelf_location')) {
+                $product->branchProducts()->update([
+                    'shelf_location' => $product->shelf_location,
+                ]);
+            }
+        });
     }
 
     /**
@@ -152,6 +165,93 @@ class Product extends Model
     public function branchProducts(): HasMany
     {
         return $this->hasMany(BranchProduct::class);
+    }
+
+    /**
+     * Devuelve la ubicación en estantería del producto (sin anteponer nombres ni códigos de sucursal).
+     */
+    public function shelfLocationForBranch(?int $branchId = null): ?string
+    {
+        $branchProducts = $this->relationLoaded('branchProducts')
+            ? $this->branchProducts
+            : $this->branchProducts()->get();
+
+        if ($branchId !== null) {
+            $match = $branchProducts->firstWhere('branch_id', $branchId);
+            $loc = trim((string) ($match?->shelf_location ?? ''));
+
+            if ($loc !== '') {
+                return $loc;
+            }
+
+            $productLoc = trim((string) ($this->shelf_location ?? ''));
+            if ($productLoc !== '') {
+                return $productLoc;
+            }
+
+            return $this->extractShelfLocationFromExtras(
+                is_array($match?->extra_attributes) ? $match->extra_attributes : null
+            ) ?? $this->extractShelfLocationFromExtras(
+                is_array($this->extra_attributes) ? $this->extra_attributes : null
+            );
+        }
+
+        $productLoc = trim((string) ($this->shelf_location ?? ''));
+        if ($productLoc !== '') {
+            return $productLoc;
+        }
+
+        $uniqueLocations = [];
+
+        foreach ($branchProducts as $bp) {
+            $loc = trim((string) ($bp->shelf_location ?? ''));
+            if ($loc === '') {
+                $loc = (string) ($this->extractShelfLocationFromExtras(
+                    is_array($bp->extra_attributes) ? $bp->extra_attributes : null
+                ) ?? '');
+            }
+            if ($loc === '') {
+                continue;
+            }
+
+            $uniqueLocations[mb_strtolower($loc)] = $loc;
+        }
+
+        if (! empty($uniqueLocations)) {
+            return implode(' / ', array_values($uniqueLocations));
+        }
+
+        return $this->extractShelfLocationFromExtras(
+            is_array($this->extra_attributes) ? $this->extra_attributes : null
+        );
+    }
+
+    /**
+     * Respaldo para productos importados antes de mapear la columna de ubicación.
+     *
+     * @param  array<string, mixed>|null  $extras
+     */
+    protected function extractShelfLocationFromExtras(?array $extras): ?string
+    {
+        if (empty($extras)) {
+            return null;
+        }
+
+        foreach ($extras as $key => $value) {
+            $normKey = Str::ascii(mb_strtolower(trim((string) $key)));
+            if (
+                str_contains($normKey, 'ubicacion')
+                || str_contains($normKey, 'estanteria')
+                || str_contains($normKey, 'estante')
+            ) {
+                $trimmed = trim((string) $value);
+                if ($trimmed !== '') {
+                    return $trimmed;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

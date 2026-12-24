@@ -4,7 +4,12 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\ProductResource\Pages\ManageProducts;
 use App\Models\Product;
+use App\Services\InventoryService;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Repeater;
@@ -12,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -25,7 +31,9 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Throwable;
 use UnitEnum;
 
 class ProductResource extends Resource
@@ -66,12 +74,22 @@ class ProductResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return auth()->user()?->canManageCatalog() ?? false;
+        return auth()->user()?->isSuperAdmin() ?? false;
     }
 
     public static function getDeleteAuthorizationResponse(Model $record): Response
     {
         return static::canDelete($record) ? Response::allow() : Response::deny();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return auth()->user()?->isSuperAdmin() ?? false;
+    }
+
+    public static function getDeleteAnyAuthorizationResponse(): Response
+    {
+        return static::canDeleteAny() ? Response::allow() : Response::deny();
     }
 
     public static function getEloquentQuery(): Builder
@@ -81,7 +99,7 @@ class ProductResource extends Resource
         $today = now()->toDateString();
 
         return parent::getEloquentQuery()
-            ->with(['category', 'laboratory', 'presentations'])
+            ->with(['category', 'laboratory', 'presentations', 'branchProducts.branch'])
             ->withSum(['inventoryBatches as available_stock_sum' => fn (Builder $q) => $q
                 ->where('expiration_date', '>=', $today)
                 ->when($branchId !== null, fn (Builder $sub) => $sub->where('branch_id', $branchId)),
@@ -146,6 +164,11 @@ class ProductResource extends Resource
                 TextInput::make('active_ingredient')
                     ->label('Principio activo')
                     ->maxLength(255),
+                TextInput::make('shelf_location')
+                    ->label('Ubicación / Estantería')
+                    ->placeholder('Ej. I1, A8, D1, L2')
+                    ->maxLength(100)
+                    ->helperText('Estante o lugar donde se guarda este medicamento (se llena automáticamente al importar Google Sheets / Excel y se muestra en Caja).'),
                 TextInput::make('min_stock_alert')
                     ->label('Alerta mínimo (en unidades base)')
                     ->numeric()
@@ -175,6 +198,9 @@ class ProductResource extends Resource
                 Repeater::make('presentations')
                     ->relationship()
                     ->label('Presentaciones de Venta (Unidad / Medio Blíster / Blíster / Caja / Sobre)')
+                    ->helperText('Guía: Agrega cada presentación en que vendes este medicamento en Caja (ej. Unidad = 1, Medio Blíster = 5, Blíster = 10, Caja = 100, Sobre = 1). Al cobrar en POS, el sistema descuenta automáticamente las unidades base de bodega.')
+                    ->addActionLabel('Agregar presentación (Unidad / Blíster / Caja / Sobre)')
+                    ->addAction(fn (Action $action): Action => $action->color('primary')->outlined(false)->icon(Heroicon::OutlinedPlusCircle))
                     ->minItems(1)
                     ->columnSpanFull()
                     ->columns(3)
@@ -258,6 +284,25 @@ class ProductResource extends Resource
                     ->label('Casa Farmacéutica')
                     ->placeholder('-')
                     ->toggleable(),
+                TextColumn::make('shelf_location_display')
+                    ->label('Ubicación / Estantería')
+                    ->state(function (Product $record): ?string {
+                        $user = auth()->user();
+                        $branchId = ($user && ! $user->hasGlobalBranchAccess()) ? $user->branch_id : null;
+
+                        return $record->shelfLocationForBranch($branchId);
+                    })
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('-')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(function (Builder $sub) use ($search): void {
+                        $sub->where('shelf_location', 'like', "%{$search}%")
+                            ->orWhereHas(
+                                'branchProducts',
+                                fn (Builder $bq) => $bq->where('shelf_location', 'like', "%{$search}%")
+                            );
+                    }))
+                    ->toggleable(),
                 TextColumn::make('presentations_count')
                     ->label('Presentaciones')
                     ->counts('presentations')
@@ -287,7 +332,60 @@ class ProductResource extends Resource
                     ->label('Requiere receta'),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()->label('Editar'),
+                DeleteAction::make()
+                    ->label('Eliminar')
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                    ->requiresConfirmation()
+                    ->modalHeading('Eliminar medicamento del inventario')
+                    ->modalDescription('Esta acción eliminará el producto, sus presentaciones y lotes sin ventas. Si ya tiene ventas o traslados registrados, se bloqueará para proteger la auditoría.')
+                    ->modalSubmitActionLabel('Sí, eliminar')
+                    ->action(function (Product $record): void {
+                        try {
+                            app(InventoryService::class)->deleteProductAsAdmin($record);
+
+                            Notification::make()
+                                ->title('Producto eliminado correctamente')
+                                ->success()
+                                ->send();
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title('No se pudo eliminar el producto')
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()
+                        ->label('Eliminar seleccionados')
+                        ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                        ->requiresConfirmation()
+                        ->modalHeading('Eliminar productos seleccionados')
+                        ->modalDescription('Solo se eliminarán los productos sin ventas ni traslados registrados. Los productos con historial contable se omitirán automáticamente.')
+                        ->modalSubmitActionLabel('Sí, eliminar')
+                        ->action(function (Collection $records): void {
+                            $deleted = 0;
+                            $skipped = 0;
+                            $service = app(InventoryService::class);
+
+                            foreach ($records as $record) {
+                                try {
+                                    $service->deleteProductAsAdmin($record);
+                                    $deleted++;
+                                } catch (Throwable) {
+                                    $skipped++;
+                                }
+                            }
+
+                            Notification::make()
+                                ->title("Eliminados: {$deleted} | Omitidos por historial: {$skipped}")
+                                ->color($skipped > 0 ? 'warning' : 'success')
+                                ->send();
+                        }),
+                ]),
             ]);
     }
 

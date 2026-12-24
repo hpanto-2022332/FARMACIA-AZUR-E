@@ -222,7 +222,7 @@
                     <input
                         type="text"
                         wire:model.live.debounce.250ms="searchQuery"
-                        placeholder="Buscar por nombre, principio activo, uso terapéutico, SKU o código..."
+                        placeholder="Buscar por nombre, principio activo, uso terapéutico, ubicación (ej. I1), SKU o código..."
                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     />
 
@@ -239,6 +239,13 @@
                                     <div style="font-weight: 600; font-size: 0.875rem; line-height: 1.25;">
                                         {{ $item['name'] }}
                                     </div>
+                                    @if (! empty($item['shelf_location']))
+                                        <div style="margin-top: 0.25rem;">
+                                            <x-filament::badge color="info">
+                                                Ubicación: {{ $item['shelf_location'] }}
+                                            </x-filament::badge>
+                                        </div>
+                                    @endif
                                     @if ($item['active_ingredient'])
                                         <div style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
                                             {{ $item['active_ingredient'] }}

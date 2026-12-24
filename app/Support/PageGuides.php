@@ -56,19 +56,20 @@ class PageGuides
             ],
             'filament.admin.resources.products.index' => [
                 'title' => 'Catálogo de Medicamentos y Presentaciones',
-                'summary' => 'Define cada medicamento, su unidad mínima base (ej. Pastilla, Frasco) y sus presentaciones de venta (Unidad, Blíster, Caja).',
+                'summary' => 'Define cada medicamento, su unidad mínima base (ej. Pastilla, Frasco), su ubicación en estantería por sucursal y sus presentaciones de venta (Unidad, Medio Blíster, Blíster, Caja, Sobre).',
                 'tips' => [
-                    'Escanea el código de barras de cada presentación directamente en el campo "Código de barras" dentro del formulario.',
-                    'El stock mostrado en la tabla se calcula automáticamente desde los lotes vigentes y se desglosa en cajas, blísters y unidades.',
+                    'Usa el botón "Agregar presentación" dentro del formulario para definir cada forma de venta y escanear su código de barras.',
+                    'En el campo "Ubicación / Estantería" puedes indicar o revisar el estante (ej. I1, A8, D1, L2) que también se sincroniza desde Excel/Google Sheets y se ve en Caja (POS).',
+                    'Por seguridad, solo el Super Administrador puede eliminar productos del catálogo (si ya tienen ventas, se bloquea y se recomienda desactivarlo).',
                 ],
             ],
             'filament.admin.resources.inventory-batches.index' => [
                 'title' => 'Inventario por Lotes y Vencimientos (FEFO)',
-                'summary' => 'Controla las existencias reales por lote, fecha de vencimiento y sucursal aplicando FEFO (Primero en vencer, primero en salir).',
+                'summary' => 'Controla las existencias reales por lote, fecha de vencimiento, ubicación y sucursal aplicando FEFO (Primero en vencer, primero en salir).',
                 'tips' => [
                     'En "Registrar nuevo lote" puedes pistolear el código de barras para seleccionar el producto y su presentación automáticamente.',
                     'Si ingresas por presentación (ej. 5 x Caja x100), el sistema convierte a unidades base (500 pastillas) y registra la entrada en el Kardex.',
-                    'Usa "Movimiento / Ajuste" para entradas manuales, mermas o bajas por vencimiento sin alterar el historial.',
+                    'Usa "Movimiento / Ajuste" para entradas manuales, mermas o bajas por vencimiento. Solo el Super Administrador puede eliminar lotes sin ventas ni traslados.',
                 ],
             ],
             'filament.admin.resources.inventory-movements.index' => [
@@ -101,7 +102,7 @@ class PageGuides
                 'summary' => 'Importa inventarios independientes para Sumpango y Ciudad de Guatemala desde Google Sheets o Excel (.xlsx/.csv) con respaldo automático.',
                 'tips' => [
                     '1) Elige la sucursal (Sumpango o Ciudad de Guatemala), pega su URL de Google Sheets o sube su Excel. 2) Antes de aplicar cambios, el sistema guarda un Backup automático.',
-                    'La columna "Casa Farmacéutica" se parametriza automáticamente y cualquier columna extra queda guardada por sucursal en JSON.',
+                    'Las columnas "Casa Farmacéutica", "Descripción" (uso terapéutico) y "Ubicacion" (estantería/anaquel) se parametrizan automáticamente; cualquier columna extra queda guardada por sucursal en JSON.',
                     'Si ocurre un error o se borran datos, el Super Admin puede restaurar cualquier respaldo anterior desde la tabla inferior.',
                 ],
             ],

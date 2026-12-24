@@ -159,10 +159,15 @@ class PosCashierPage extends Page
                         ->orWhere('therapeutic_use', 'like', "%{$term}%")
                         ->orWhere('sku', 'like', "%{$term}%")
                         ->orWhere('barcode', 'like', "%{$term}%")
-                        ->orWhereHas('presentations', fn ($pq) => $pq->where('barcode', 'like', "%{$term}%"));
+                        ->orWhere('shelf_location', 'like', "%{$term}%")
+                        ->orWhereHas('presentations', fn ($pq) => $pq->where('barcode', 'like', "%{$term}%"))
+                        ->orWhereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $this->branchId)->where('shelf_location', 'like', "%{$term}%"));
                 });
             })
-            ->with(['presentations' => fn ($q) => $q->where('is_active', true)->orderBy('units_per_pack')])
+            ->with([
+                'presentations' => fn ($q) => $q->where('is_active', true)->orderBy('units_per_pack'),
+                'branchProducts' => fn ($q) => $q->where('branch_id', $this->branchId),
+            ])
             ->withSum(['inventoryBatches as available_stock_sum' => fn ($q) => $q
                 ->where('branch_id', $this->branchId)
                 ->where('expiration_date', '>=', $today),
@@ -181,6 +186,7 @@ class PosCashierPage extends Page
                     'pharmaceutical_form' => $product->pharmaceutical_form,
                     'therapeutic_use' => $product->therapeutic_use,
                     'dosage_instructions' => $product->dosage_instructions,
+                    'shelf_location' => $product->shelfLocationForBranch($this->branchId),
                     'requires_prescription' => (bool) $product->requires_prescription,
                     'stock_base' => $stockBase,
                     'stock_formatted' => $product->formatBaseUnits($stockBase),

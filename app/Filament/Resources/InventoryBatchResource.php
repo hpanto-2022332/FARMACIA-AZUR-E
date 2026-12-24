@@ -9,6 +9,9 @@ use App\Models\ProductPresentation;
 use App\Services\InventoryService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -27,6 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 use UnitEnum;
@@ -79,12 +83,22 @@ class InventoryBatchResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return static::canViewAny();
+        return auth()->user()?->isSuperAdmin() ?? false;
     }
 
     public static function getDeleteAuthorizationResponse(Model $record): Response
     {
-        return static::canViewAny() ? Response::allow() : Response::deny();
+        return static::canDelete($record) ? Response::allow() : Response::deny();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return auth()->user()?->isSuperAdmin() ?? false;
+    }
+
+    public static function getDeleteAnyAuthorizationResponse(): Response
+    {
+        return static::canDeleteAny() ? Response::allow() : Response::deny();
     }
 
     /**
@@ -93,7 +107,7 @@ class InventoryBatchResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['branch', 'product.presentations'])
+            ->with(['branch', 'product.presentations', 'product.branchProducts.branch'])
             ->fefo();
 
         $user = auth()->user();
@@ -239,6 +253,12 @@ class InventoryBatchResource extends Resource
                     ->label('Medicamento')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('shelf_location')
+                    ->label('Ubicación')
+                    ->state(fn (InventoryBatch $record): ?string => $record->product?->shelfLocationForBranch($record->branch_id))
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('-'),
                 TextColumn::make('batch_number')
                     ->label('Lote')
                     ->badge()
@@ -377,7 +397,60 @@ class InventoryBatchResource extends Resource
                                 ->send();
                         }
                     }),
-                EditAction::make(),
+                EditAction::make()->label('Editar'),
+                DeleteAction::make()
+                    ->label('Eliminar')
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                    ->requiresConfirmation()
+                    ->modalHeading('Eliminar lote de inventario')
+                    ->modalDescription('Solo se puede eliminar un lote si no tiene ventas, devoluciones ni traslados registrados en Kardex.')
+                    ->modalSubmitActionLabel('Sí, eliminar')
+                    ->action(function (InventoryBatch $record): void {
+                        try {
+                            app(InventoryService::class)->deleteInventoryBatchAsAdmin($record);
+
+                            Notification::make()
+                                ->title('Lote eliminado correctamente')
+                                ->success()
+                                ->send();
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title('No se pudo eliminar el lote')
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()
+                        ->label('Eliminar seleccionados')
+                        ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                        ->requiresConfirmation()
+                        ->modalHeading('Eliminar lotes seleccionados')
+                        ->modalDescription('Los lotes con ventas, devoluciones o traslados registrados se omitirán automáticamente para proteger la auditoría.')
+                        ->modalSubmitActionLabel('Sí, eliminar')
+                        ->action(function (Collection $records): void {
+                            $deleted = 0;
+                            $skipped = 0;
+                            $service = app(InventoryService::class);
+
+                            foreach ($records as $record) {
+                                try {
+                                    $service->deleteInventoryBatchAsAdmin($record);
+                                    $deleted++;
+                                } catch (Throwable) {
+                                    $skipped++;
+                                }
+                            }
+
+                            Notification::make()
+                                ->title("Lotes eliminados: {$deleted} | Omitidos por historial: {$skipped}")
+                                ->color($skipped > 0 ? 'warning' : 'success')
+                                ->send();
+                        }),
+                ]),
             ]);
     }
 

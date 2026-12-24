@@ -70,12 +70,22 @@ class CategoryResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return static::canViewAny();
+        return auth()->user()?->isSuperAdmin() ?? false;
     }
 
     public static function getDeleteAuthorizationResponse(Model $record): Response
     {
-        return static::canViewAny() ? Response::allow() : Response::deny();
+        return static::canDelete($record) ? Response::allow() : Response::deny();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return auth()->user()?->isSuperAdmin() ?? false;
+    }
+
+    public static function getDeleteAnyAuthorizationResponse(): Response
+    {
+        return static::canDeleteAny() ? Response::allow() : Response::deny();
     }
 
     public static function form(Schema $schema): Schema
