@@ -70,6 +70,8 @@ class InventoryExcelImportPage extends Page
     /** 'all' = ambas sucursales, o el ID de una sucursal. */
     public string $purgeBranch = 'all';
 
+    public bool $purgeIncludeSales = false;
+
     public string $purgeConfirmation = '';
 
     /** @var array<string, int>|null */
@@ -119,6 +121,18 @@ class InventoryExcelImportPage extends Page
         return (bool) config('pharmacy.inventory_import_enabled', false);
     }
 
+    #[Computed]
+    public function purgeTargetLabel(): string
+    {
+        if ($this->purgeBranch === 'all') {
+            return 'Ambas sucursales';
+        }
+
+        $branch = $this->branches->firstWhere('id', (int) $this->purgeBranch);
+
+        return $branch ? "{$branch->name} ({$branch->code})" : 'Sucursal seleccionada';
+    }
+
     public function purgeInventory(): void
     {
         $user = auth()->user();
@@ -141,16 +155,21 @@ class InventoryExcelImportPage extends Page
         $branchId = $this->purgeBranch === 'all' ? null : (int) $this->purgeBranch;
 
         try {
-            $result = app(InventoryPurgeService::class)->purge($branchId, (int) $user->id);
+            $result = app(InventoryPurgeService::class)->purge($branchId, (int) $user->id, $this->purgeIncludeSales);
 
             $this->purgeResult = $result;
             $this->purgeConfirmation = '';
+            $this->purgeIncludeSales = false;
             unset($this->backups);
 
             Notification::make()
                 ->title('Limpieza de inventario completada')
                 ->body(
-                    "Productos eliminados: {$result['products_deleted']} | Lotes eliminados: {$result['batches_deleted']} | Respaldo #{$result['backup_id']} guardado."
+                    "Eliminados: {$result['products_deleted']} prod., {$result['batches_deleted']} lotes | "
+                    . "En 0: {$result['batches_zeroed']} lotes | "
+                    . "Desactivados: {$result['products_deactivated']} prod. | "
+                    . "Ventas borradas: {$result['orders_deleted']} | "
+                    . "Respaldo #{$result['backup_id']}."
                 )
                 ->success()
                 ->send();

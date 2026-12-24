@@ -368,12 +368,12 @@
                         <div style="min-width: 240px;">
                             <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">Sucursal a limpiar</label>
                             <select
-                                wire:model="purgeBranch"
+                                wire:model.live="purgeBranch"
                                 style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.7rem; font-size: 0.85rem; background: transparent;"
                             >
-                                <option value="all">Ambas sucursales</option>
+                                <option value="all" style="color: #111827;">Ambas sucursales</option>
                                 @foreach ($this->branches as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>
+                                    <option value="{{ $branch->id }}" style="color: #111827;">{{ $branch->name }} ({{ $branch->code }})</option>
                                 @endforeach
                             </select>
                         </div>
@@ -389,21 +389,31 @@
                         <x-filament::button
                             wire:click="purgeInventory"
                             wire:loading.attr="disabled"
-                            wire:confirm="¿Seguro? Se eliminará el inventario cargado de la sucursal elegida (se guarda un respaldo antes)."
+                            wire:confirm="¿Seguro? Se limpiará el inventario de {{ $this->purgeTargetLabel }} (se guarda un respaldo antes)."
                             color="danger"
                         >
-                            Limpiar inventario
+                            Limpiar inventario ({{ $this->purgeTargetLabel }})
                         </x-filament::button>
                     </div>
+
+                    <label style="display: inline-flex; align-items: flex-start; gap: 0.5rem; font-size: 0.82rem; cursor: pointer;">
+                        <input type="checkbox" wire:model.live="purgeIncludeSales" style="margin-top: 0.2rem;" />
+                        <span>
+                            <strong>Vaciar también ventas de prueba, turnos de caja y traslados</strong> de {{ $this->purgeTargetLabel }}
+                            (reinicio completo desde cero; si lo dejas desmarcado, los lotes con ventas se ponen en 0 y se desactivan sus productos).
+                        </span>
+                    </label>
 
                     @if ($purgeResult)
                         <div style="font-size: 0.82rem; line-height: 1.6;">
                             <strong>Resultado:</strong>
                             Productos eliminados: {{ $purgeResult['products_deleted'] }} ·
                             Lotes eliminados: {{ $purgeResult['batches_deleted'] }} ·
-                            Casas farmacéuticas eliminadas: {{ $purgeResult['laboratories_deleted'] }} ·
+                            Lotes con ventas puestos en 0: {{ $purgeResult['batches_zeroed'] ?? 0 }} ·
+                            Productos con ventas desactivados: {{ $purgeResult['products_deactivated'] ?? 0 }} ·
+                            Ventas de prueba eliminadas: {{ $purgeResult['orders_deleted'] ?? 0 }} ·
+                            Casas eliminadas: {{ $purgeResult['laboratories_deleted'] }} ·
                             Categorías eliminadas: {{ $purgeResult['categories_deleted'] }} ·
-                            Conservados por tener ventas: {{ $purgeResult['products_kept_with_sales'] }} ·
                             Respaldo #{{ $purgeResult['backup_id'] }}
                         </div>
                     @endif
