@@ -12,6 +12,7 @@ class MonthlyClosing extends Model
 
     protected $fillable = [
         'branch_id',
+        'branch_scope_key',
         'year',
         'month',
         'closed_by',
@@ -60,6 +61,13 @@ class MonthlyClosing extends Model
             'cash_retiros' => 'decimal:2',
             'cash_difference_total' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (MonthlyClosing $closing): void {
+            $closing->branch_scope_key = $closing->branch_id ? (int) $closing->branch_id : 0;
+        });
     }
 
     /**

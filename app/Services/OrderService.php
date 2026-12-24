@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\CashSession;
+use App\Models\MonthlyClosing;
 use App\Models\Customer;
 use App\Models\InventoryBatch;
 use App\Models\InventoryMovement;
@@ -13,6 +15,7 @@ use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class OrderService
@@ -51,6 +54,11 @@ class OrderService
 
         if ($branchId <= 0) {
             throw new InvalidArgumentException('Debe seleccionar una sucursal válida para vender.');
+        }
+
+        $cashier = User::findOrFail($cashierId);
+        if (! $cashier->hasGlobalBranchAccess() && (int) $cashier->branch_id !== $branchId) {
+            throw new InvalidArgumentException('No tienes permiso para vender en otra sucursal.');
         }
 
         if (empty($items)) {
@@ -96,7 +104,14 @@ class OrderService
                 ->where('branch_id', $branchId)
                 ->where('user_id', $cashierId)
                 ->where('status', 'abierta')
+                ->lockForUpdate()
                 ->first();
+
+            if (! $openSession) {
+                throw new InvalidArgumentException(
+                    'Debe abrir un turno de caja en esta sucursal antes de registrar una venta POS.'
+                );
+            }
 
             $preparedLines = [];
             $neededByProduct = [];
@@ -129,13 +144,17 @@ class OrderService
                 ];
             }
 
+            // Orden determinístico global por product_id para evitar deadlocks InnoDB.
+            ksort($neededByProduct);
+
             $lockedBatchesByProduct = [];
+            $today = now()->toDateString();
             foreach ($neededByProduct as $productId => $totalNeeded) {
                 $batches = InventoryBatch::query()
                     ->where('branch_id', $branchId)
                     ->where('product_id', $productId)
                     ->where('quantity', '>', 0)
-                    ->whereDate('expiration_date', '>=', now()->toDateString())
+                    ->where('expiration_date', '>=', $today)
                     ->fefo()
                     ->orderBy('id', 'asc')
                     ->lockForUpdate()
@@ -152,7 +171,12 @@ class OrderService
                 $lockedBatchesByProduct[$productId] = $batches;
             }
 
-            $orderNumber = 'POS-' . now()->format('YmdHis') . '-' . random_int(100, 999);
+            $orderNumber = sprintf(
+                'POS-%02d-%s-%s',
+                $branchId,
+                now()->format('YmdHis'),
+                strtoupper(Str::random(6))
+            );
 
             $order = Order::create([
                 'order_number' => $orderNumber,
@@ -321,7 +345,7 @@ class OrderService
             ]);
 
             return $order;
-        });
+        }, 3);
 
         // Certificación FEL resiliente (solo activa cuando FEL_ENABLED=true o se solicita explícitamente).
         $emitFel = (bool) ($payload['emit_fel'] ?? config('fel.enabled', false));
@@ -369,6 +393,22 @@ class OrderService
 
             if ($lockedOrder->order_status !== 'completado') {
                 throw new InvalidArgumentException('Solo se pueden anular ventas en estado completado.');
+            }
+
+            $orderDate = $lockedOrder->created_at ?? now();
+            $periodClosed = MonthlyClosing::query()
+                ->where('year', (int) $orderDate->year)
+                ->where('month', (int) $orderDate->month)
+                ->where(function ($q) use ($lockedOrder): void {
+                    $q->where('branch_id', $lockedOrder->branch_id)
+                        ->orWhereNull('branch_id');
+                })
+                ->exists();
+
+            if ($periodClosed) {
+                throw new InvalidArgumentException(
+                    'No se puede anular una venta perteneciente a un mes contable ya cerrado.'
+                );
             }
 
             foreach ($lockedOrder->items as $item) {
