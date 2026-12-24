@@ -20,16 +20,20 @@ RUN { \
     echo 'opcache.interned_strings_buffer=16'; \
     echo 'opcache.max_accelerated_files=10000'; \
     echo 'opcache.validate_timestamps=0'; \
+    echo 'expose_php=Off'; \
 } > /usr/local/etc/php/conf.d/app.ini
 
-RUN a2enmod rewrite \
+RUN a2enmod rewrite headers \
     && sed -ri -e 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
     && { \
         echo '<Directory /var/www/html/public>'; \
-        echo '    Options Indexes FollowSymLinks'; \
+        echo '    Options -Indexes +FollowSymLinks'; \
         echo '    AllowOverride All'; \
         echo '    Require all granted'; \
         echo '</Directory>'; \
+        echo 'ServerTokens Prod'; \
+        echo 'ServerSignature Off'; \
+        echo 'Header always unset X-Powered-By'; \
     } > /etc/apache2/conf-available/laravel.conf \
     && a2enconf laravel
 
