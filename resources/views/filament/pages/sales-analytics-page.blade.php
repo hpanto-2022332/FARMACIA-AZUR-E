@@ -4,6 +4,7 @@
     $period = $this->period;
     $overview = $this->overview;
     $distChart = $this->distributionChartData;
+    $distTotal = (float) array_sum($distChart['data']['datasets'][0]['data'] ?? []);
     $chartKey = $this->chartKey;
     $growthPositive = $overview['growth_pct'] >= 0;
     $chartScriptUrl = FilamentAsset::getAlpineComponentSrc('chart', 'filament/widgets');
@@ -231,14 +232,16 @@
                 x-data="chart({
                     cachedData: @js($this->trendChartData),
                     options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
                         plugins: { legend: { display: false } },
                         scales: { y: { beginAtZero: true } },
                     },
                     type: 'line',
                 })"
-                style="height: 270px; position: relative;"
+                style="height: 270px; max-height: 270px; width: 100%; position: relative; overflow: hidden;"
             >
-                <canvas x-ref="canvas"></canvas>
+                <canvas x-ref="canvas" style="display: block; width: 100%; height: 100%;"></canvas>
                 <span aria-hidden="true" x-ref="backgroundColorElement" class="fi-wi-chart-bg-color"></span>
                 <span aria-hidden="true" x-ref="borderColorElement" class="fi-wi-chart-border-color"></span>
                 <span aria-hidden="true" x-ref="gridColorElement" class="fi-wi-chart-grid-color"></span>
@@ -270,15 +273,17 @@
                         x-data="chart({
                             cachedData: @js($this->topProductsChartData),
                             options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
                                 indexAxis: 'y',
                                 plugins: { legend: { display: false } },
                                 scales: { x: { beginAtZero: true } },
                             },
                             type: 'bar',
                         })"
-                        style="height: 290px; position: relative;"
+                        style="height: 280px; max-height: 280px; width: 100%; position: relative; overflow: hidden;"
                     >
-                        <canvas x-ref="canvas"></canvas>
+                        <canvas x-ref="canvas" style="display: block; width: 100%; height: 100%;"></canvas>
                         <span aria-hidden="true" x-ref="backgroundColorElement" class="fi-wi-chart-bg-color"></span>
                         <span aria-hidden="true" x-ref="borderColorElement" class="fi-wi-chart-border-color"></span>
                         <span aria-hidden="true" x-ref="gridColorElement" class="fi-wi-chart-grid-color"></span>
@@ -295,30 +300,38 @@
                     {{ $distChart['title'] }}
                 </x-slot>
 
-                <div
-                    wire:key="dist-{{ $chartKey }}"
-                    x-load
-                    x-load-src="{{ $chartScriptUrl }}"
-                    wire:ignore
-                    data-chart-type="doughnut"
-                    x-data="chart({
-                        cachedData: @js($distChart['data']),
-                        options: {
-                            plugins: { legend: { position: 'bottom' } },
-                        },
-                        type: 'doughnut',
-                    })"
-                    style="height: 290px; position: relative;"
-                >
-                    <canvas x-ref="canvas"></canvas>
-                    <span aria-hidden="true" x-ref="backgroundColorElement" class="fi-wi-chart-bg-color"></span>
-                    <span aria-hidden="true" x-ref="borderColorElement" class="fi-wi-chart-border-color"></span>
-                    <span aria-hidden="true" x-ref="gridColorElement" class="fi-wi-chart-grid-color"></span>
-                    <span aria-hidden="true" x-ref="textColorElement" class="fi-wi-chart-text-color"></span>
-                    <span aria-hidden="true" x-ref="tooltipBackgroundColorElement" class="fi-wi-chart-tooltip-bg-color"></span>
-                    <span aria-hidden="true" x-ref="tooltipTextColorElement" class="fi-wi-chart-tooltip-text-color"></span>
-                    <span aria-hidden="true" x-ref="tooltipBorderColorElement" class="fi-wi-chart-tooltip-border-color"></span>
-                </div>
+                @if ($distTotal <= 0)
+                    <div style="font-size: 0.85rem; opacity: 0.72; padding: 2rem 0; text-align: center;">
+                        Aún no hay ventas completadas en este período para graficar.
+                    </div>
+                @else
+                    <div
+                        wire:key="dist-{{ $chartKey }}"
+                        x-load
+                        x-load-src="{{ $chartScriptUrl }}"
+                        wire:ignore
+                        data-chart-type="doughnut"
+                        x-data="chart({
+                            cachedData: @js($distChart['data']),
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { position: 'bottom' } },
+                            },
+                            type: 'doughnut',
+                        })"
+                        style="height: 280px; max-height: 280px; width: 100%; position: relative; overflow: hidden;"
+                    >
+                        <canvas x-ref="canvas" style="display: block; width: 100%; height: 100%;"></canvas>
+                        <span aria-hidden="true" x-ref="backgroundColorElement" class="fi-wi-chart-bg-color"></span>
+                        <span aria-hidden="true" x-ref="borderColorElement" class="fi-wi-chart-border-color"></span>
+                        <span aria-hidden="true" x-ref="gridColorElement" class="fi-wi-chart-grid-color"></span>
+                        <span aria-hidden="true" x-ref="textColorElement" class="fi-wi-chart-text-color"></span>
+                        <span aria-hidden="true" x-ref="tooltipBackgroundColorElement" class="fi-wi-chart-tooltip-bg-color"></span>
+                        <span aria-hidden="true" x-ref="tooltipTextColorElement" class="fi-wi-chart-tooltip-text-color"></span>
+                        <span aria-hidden="true" x-ref="tooltipBorderColorElement" class="fi-wi-chart-tooltip-border-color"></span>
+                    </div>
+                @endif
             </x-filament::section>
         </div>
 
