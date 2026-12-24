@@ -92,6 +92,7 @@ class AccountingExcelExportService
             ['Fecha/hora cierre', $session->closed_at?->format('d/m/Y H:i') ?? 'En curso', false, XlsxWorkbookBuilder::STYLE_NORMAL],
             ['Ventas completadas', (int) $summary['orders_count'], false, XlsxWorkbookBuilder::STYLE_CENTER],
             ['Ventas anuladas', (int) $summary['voided_orders_count'], false, XlsxWorkbookBuilder::STYLE_CENTER],
+            ['Descuentos otorgados', (float) ($summary['discounts_total'] ?? 0), true, XlsxWorkbookBuilder::STYLE_CURRENCY],
             ['Fondo inicial en caja', (float) $summary['opening_amount'], true, XlsxWorkbookBuilder::STYLE_CURRENCY],
             ['Ventas netas en efectivo (recibido - vuelto)', (float) $summary['cash_net'], true, XlsxWorkbookBuilder::STYLE_CURRENCY],
             ['Ventas con Tarjeta POS', (float) $summary['card_sales'], true, XlsxWorkbookBuilder::STYLE_CURRENCY],
@@ -261,6 +262,7 @@ class AccountingExcelExportService
 
         $rowsSales = [
             ['Ventas Brutas Facturadas', (float) $summary['gross_sales'], XlsxWorkbookBuilder::STYLE_CURRENCY],
+            ['(-) Descuentos Otorgados', (float) ($summary['discounts_total'] ?? 0), XlsxWorkbookBuilder::STYLE_CURRENCY],
             ['(-) Ventas Anuladas', (float) $summary['voided_sales'], XlsxWorkbookBuilder::STYLE_DANGER_CURRENCY],
             ['(=) Ventas Netas del Período', (float) $summary['net_sales'], XlsxWorkbookBuilder::STYLE_TOTAL_CURRENCY],
             ['Base Imponible (Subtotal sin IVA 12%)', (float) $summary['taxable_base'], XlsxWorkbookBuilder::STYLE_CURRENCY],

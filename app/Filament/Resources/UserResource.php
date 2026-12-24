@@ -144,6 +144,32 @@ class UserResource extends Resource
                     ->relationship('branch', 'name'),
             ])
             ->recordActions([
+                Action::make('historial_ventas')
+                    ->label('Historial de ventas')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->modalWidth('5xl')
+                    ->modalHeading(fn (User $record): string => "Historial de ventas — {$record->name}")
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
+                    ->modalContent(function (User $record) {
+                        $orders = \App\Models\Order::query()
+                            ->with(['branch', 'items.product', 'items.presentation'])
+                            ->where('cashier_id', $record->id)
+                            ->orderByDesc('created_at')
+                            ->limit(100)
+                            ->get();
+
+                        $completed = $orders->where('order_status', 'completado');
+
+                        return view('filament.users.sales-history-modal', [
+                            'employee' => $record->loadMissing('branch'),
+                            'orders' => $orders,
+                            'completedCount' => $completed->count(),
+                            'completedTotal' => (float) $completed->sum('total'),
+                        ]);
+                    }),
                 Action::make('reset_password')
                     ->label('Cambiar contraseña')
                     ->icon(Heroicon::OutlinedKey)

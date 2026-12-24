@@ -35,6 +35,7 @@ La arquitectura de base de datos, servicios y vistas ya deja preparada la lógic
 
 | Variable `.env` | Estado Actual | Módulo Reservado para el Futuro |
 |---|---|---|
+| `INVENTORY_IMPORT_ENABLED` | `false` | **Importador Google Sheets / Excel** (apagado: el inventario se ingresa manualmente desde Productos y `Ingresar existencias`; la pantalla conserva respaldos y limpieza segura) |
 | `TRANSFERS_ENABLED` | `false` | **Envíos y Traslados entre Sucursales** (oculto para empleadas, supervisoras y dashboard) |
 | `ONLINE_STORE_ENABLED` | `false` | **Tienda en Línea Pública (Fase 3 / PWA)** y campo `sell_online` en presentaciones |
 | `FEL_ENABLED` | `false` | **Facturación Electrónica FEL (SAT Guatemala)** en vivo (arquitectura `FelProviderInterface` lista) |
@@ -88,3 +89,11 @@ La arquitectura de base de datos, servicios y vistas ya deja preparada la lógic
 
 * **Encapsulamiento en Servicios:** Toda regla de negocio vive en `app/Services/` (`InventoryService`, `InventoryExcelImportService`, `OrderService`, `CashSessionService`, `AccountingClosingService`, `AccountingExcelExportService`, `FelService`).
 * **Activación de Módulos Futuros:** Para habilitar envíos/traslados, tienda en línea, FEL SAT o correos SMTP en su momento, activar el flag correspondiente en `.env` y ejecutar `php artisan optimize:clear` seguido de `php artisan optimize`.
+* **Volumen Persistente en Railway (Fotos + Backups):** Montar un único volumen en `/var/www/html/storage/app` para conservar tanto las fotos subidas de medicamentos (`storage/app/public/products`) como los respaldos JSON (`storage/app/private/backups`) entre despliegues.
+* **Nuevas Funcionalidades Activas (Etapa 1):**
+  * **Empaque y alertas parametrizables:** `products.units_per_blister`, `blisters_per_box`, `units_per_box`, `alert_quantity`, `alert_unit` y `product_presentations.pack_type`; cálculo agrupado por producto y sucursal en `App\Support\StockAlerts` y tabla `LowStockAlertsTable` en el Dashboard.
+  * **Ingreso manual de existencias:** sección inicial en creación de medicamento + acción `Ingresar existencias` por fila (`InventoryService::registerStockByPacks()`), aceptando cajas + blísters sueltos + unidades sueltas.
+  * **Aislamiento estricto por sucursal:** Caja (POS) muestra únicamente productos con existencias vigentes en la sucursal seleccionada (con toggle opcional para agotados de esa misma sede), y el catálogo se filtra por sucursal para roles operativos.
+  * **Cortes mensuales e historial por sede/empleado:** pestañas separadas por sede en Ventas y Turnos, paneles independientes por sede en `MonthlyAccountingPage`, y modales de ventas por turno y por empleado (`UserResource`).
+  * **Casas farmacéuticas desplegables:** modal `Ver medicamentos` y contador clicable en `LaboratoryResource`.
+  * **Descuentos autorizados:** tabla `discounts` + `discount_product` + columnas en `orders`, gestionados exclusivamente por `super_admin` y validados en servidor (`DiscountService` + `OrderService`).

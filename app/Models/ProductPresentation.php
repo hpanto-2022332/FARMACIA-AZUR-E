@@ -13,6 +13,7 @@ class ProductPresentation extends Model
     protected $fillable = [
         'product_id',
         'name',
+        'pack_type',
         'units_per_pack',
         'barcode',
         'price',

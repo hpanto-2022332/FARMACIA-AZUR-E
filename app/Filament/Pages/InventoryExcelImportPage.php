@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\InventoryBackup;
 use App\Services\InventoryBackupService;
 use App\Services\InventoryExcelImportService;
+use App\Services\InventoryPurgeService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -25,9 +26,9 @@ class InventoryExcelImportPage extends Page
 
     protected static string | UnitEnum | null $navigationGroup = 'Inventario y Kardex';
 
-    protected static ?string $navigationLabel = 'Google Sheets / Excel y Backups';
+    protected static ?string $navigationLabel = 'Respaldos y Limpieza de Inventario';
 
-    protected static ?string $title = 'Sincronizar Google Sheets / Excel por Sucursal y Respaldos';
+    protected static ?string $title = 'Respaldos y Limpieza de Inventario';
 
     protected static ?int $navigationSort = 4;
 
@@ -66,6 +67,14 @@ class InventoryExcelImportPage extends Page
 
     public string $backupNotes = '';
 
+    /** 'all' = ambas sucursales, o el ID de una sucursal. */
+    public string $purgeBranch = 'all';
+
+    public string $purgeConfirmation = '';
+
+    /** @var array<string, int>|null */
+    public ?array $purgeResult = null;
+
     public static function canAccess(): bool
     {
         return auth()->user()?->canImportInventoryExcel() ?? false;
@@ -102,6 +111,56 @@ class InventoryExcelImportPage extends Page
     public function isSuperAdmin(): bool
     {
         return auth()->user()?->isSuperAdmin() ?? false;
+    }
+
+    #[Computed]
+    public function importEnabled(): bool
+    {
+        return (bool) config('pharmacy.inventory_import_enabled', false);
+    }
+
+    public function purgeInventory(): void
+    {
+        $user = auth()->user();
+        if (! $user || ! $user->isSuperAdmin()) {
+            Notification::make()->title('Solo el Super Admin puede limpiar el inventario')->danger()->send();
+
+            return;
+        }
+
+        if (trim($this->purgeConfirmation) !== 'ELIMINAR') {
+            Notification::make()
+                ->title('Confirmación incorrecta')
+                ->body('Escribe exactamente la palabra ELIMINAR (en mayúsculas) para continuar.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $branchId = $this->purgeBranch === 'all' ? null : (int) $this->purgeBranch;
+
+        try {
+            $result = app(InventoryPurgeService::class)->purge($branchId, (int) $user->id);
+
+            $this->purgeResult = $result;
+            $this->purgeConfirmation = '';
+            unset($this->backups);
+
+            Notification::make()
+                ->title('Limpieza de inventario completada')
+                ->body(
+                    "Productos eliminados: {$result['products_deleted']} | Lotes eliminados: {$result['batches_deleted']} | Respaldo #{$result['backup_id']} guardado."
+                )
+                ->success()
+                ->send();
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title('No se pudo limpiar el inventario')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 
     #[Computed]

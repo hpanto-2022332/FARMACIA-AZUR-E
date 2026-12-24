@@ -178,6 +178,7 @@ class CashSessionService
         $ordersCount = (clone $completedOrders)->count();
         $voidedOrdersCount = (clone $voidedOrders)->count();
         $grossSales = round((float) (clone $completedOrders)->sum('total'), 2);
+        $discountsTotal = round((float) (clone $completedOrders)->sum('discount_amount'), 2);
         $voidedSales = round((float) (clone $voidedOrders)->sum('total'), 2);
         $netSales = $grossSales;
 
@@ -219,6 +220,7 @@ class CashSessionService
             'orders_count' => $ordersCount,
             'voided_orders_count' => $voidedOrdersCount,
             'gross_sales' => $grossSales,
+            'discounts_total' => $discountsTotal,
             'voided_sales' => $voidedSales,
             'net_sales' => $netSales,
             'cash_received' => $cashReceived,

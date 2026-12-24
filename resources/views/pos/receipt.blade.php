@@ -166,6 +166,16 @@
         <div class="divider"></div>
 
         <table>
+            @if ((float) ($order->discount_amount ?? 0) > 0)
+                <tr>
+                    <td>Subtotal:</td>
+                    <td class="right">Q{{ number_format((float) $order->subtotal, 2) }}</td>
+                </tr>
+                <tr>
+                    <td>Descuento ({{ $order->discount_name ?? 'Autorizado' }}):</td>
+                    <td class="right">-Q{{ number_format((float) $order->discount_amount, 2) }}</td>
+                </tr>
+            @endif
             <tr>
                 <td class="bold">TOTAL:</td>
                 <td class="right bold" style="font-size: 14px;">Q{{ number_format((float) $order->total, 2) }}</td>

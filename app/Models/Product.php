@@ -21,6 +21,9 @@ class Product extends Model
         'slug',
         'active_ingredient',
         'base_unit_name',
+        'units_per_blister',
+        'blisters_per_box',
+        'units_per_box',
         'pharmaceutical_form',
         'description',
         'therapeutic_use',
@@ -31,6 +34,8 @@ class Product extends Model
         'image_path',
         'requires_prescription',
         'min_stock_alert',
+        'alert_quantity',
+        'alert_unit',
         'is_active',
     ];
 
@@ -40,6 +45,10 @@ class Product extends Model
             'price' => 'decimal:2',
             'requires_prescription' => 'boolean',
             'min_stock_alert' => 'integer',
+            'units_per_blister' => 'integer',
+            'blisters_per_box' => 'integer',
+            'units_per_box' => 'integer',
+            'alert_quantity' => 'integer',
             'is_active' => 'boolean',
             'extra_attributes' => 'array',
         ];
@@ -47,13 +56,149 @@ class Product extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (Product $product): void {
+            // Caja = unidades por blíster x blísters por caja (cuando ambos están definidos).
+            if ((int) $product->units_per_blister > 0 && (int) $product->blisters_per_box > 0) {
+                $product->units_per_box = (int) $product->units_per_blister * (int) $product->blisters_per_box;
+            }
+
+            // La alerta parametrizable (ej. 1 Caja) se convierte siempre a unidades base en min_stock_alert.
+            if ($product->alert_quantity !== null && $product->alert_unit) {
+                $product->min_stock_alert = max(0, (int) $product->alert_quantity) * $product->unitsForPackType((string) $product->alert_unit);
+            }
+        });
+
         static::saved(function (Product $product): void {
             if ($product->wasChanged('shelf_location')) {
                 $product->branchProducts()->update([
                     'shelf_location' => $product->shelf_location,
                 ]);
             }
+
+            // Si cambió el empaque, actualiza las unidades de las presentaciones estándar existentes.
+            if ($product->wasChanged(['units_per_blister', 'blisters_per_box', 'units_per_box'])) {
+                $product->syncStandardPresentationUnits();
+            }
         });
+    }
+
+    /**
+     * Tipos de empaque disponibles para presentaciones y alertas.
+     *
+     * @return array<string, string>
+     */
+    public static function packTypes(): array
+    {
+        return [
+            'unidad' => 'Unidad / Sobre',
+            'medio_blister' => 'Medio Blíster',
+            'blister' => 'Blíster',
+            'caja' => 'Caja',
+            'otro' => 'Otro (manual)',
+        ];
+    }
+
+    /**
+     * Opciones de la unidad usada en la alerta de stock bajo.
+     *
+     * @return array<string, string>
+     */
+    public static function alertUnits(): array
+    {
+        return [
+            'unidad' => 'Unidades (pastillas / sobres)',
+            'blister' => 'Blísters',
+            'caja' => 'Cajas',
+        ];
+    }
+
+    /**
+     * Unidades base que contiene un tipo de empaque para este producto.
+     */
+    public function unitsForPackType(string $packType): int
+    {
+        $fromPresentation = function (string $type): int {
+            if (! $this->exists) {
+                return 0;
+            }
+
+            $pres = $this->relationLoaded('presentations')
+                ? $this->presentations->firstWhere('pack_type', $type)
+                : $this->presentations()->where('pack_type', $type)->first();
+
+            return (int) ($pres?->units_per_pack ?? 0);
+        };
+
+        return match ($packType) {
+            'blister' => max(1, (int) ($this->units_per_blister ?: $fromPresentation('blister'))),
+            'medio_blister' => max(1, intdiv((int) ($this->units_per_blister ?: $fromPresentation('blister')), 2)),
+            'caja' => max(1, (int) ($this->units_per_box ?: $fromPresentation('caja'))),
+            default => 1,
+        };
+    }
+
+    /**
+     * Actualiza units_per_pack de las presentaciones tipificadas según el empaque del producto
+     * (no crea ni borra presentaciones y respeta los precios).
+     */
+    public function syncStandardPresentationUnits(): void
+    {
+        foreach (['blister', 'medio_blister', 'caja'] as $type) {
+            $units = match ($type) {
+                'blister' => (int) $this->units_per_blister,
+                'medio_blister' => intdiv((int) $this->units_per_blister, 2),
+                'caja' => (int) $this->units_per_box,
+            };
+
+            if ($units > 0) {
+                $this->presentations()
+                    ->where('pack_type', $type)
+                    ->update(['units_per_pack' => $units]);
+            }
+        }
+    }
+
+    /**
+     * Construye las presentaciones sugeridas a partir del empaque definido, conservando
+     * los precios y códigos de barras ya capturados para cada tipo.
+     *
+     * @param  array<int|string, array<string, mixed>>  $existing
+     * @return array<int, array<string, mixed>>
+     */
+    public static function presentationsFromPackaging(?string $form, int $unitsPerBlister, int $unitsPerBox, array $existing = []): array
+    {
+        $byType = collect($existing)->filter(fn ($row) => is_array($row))->keyBy(fn ($row) => $row['pack_type'] ?? 'otro');
+
+        $make = function (string $name, string $type, int $units, bool $default) use ($byType): array {
+            $prev = $byType->get($type, []);
+
+            return [
+                'name' => $prev['name'] ?? $name,
+                'pack_type' => $type,
+                'units_per_pack' => $units,
+                'price' => $prev['price'] ?? 0,
+                'barcode' => $prev['barcode'] ?? null,
+                'is_default_pos' => $default,
+                'sell_online' => false,
+                'is_active' => true,
+            ];
+        };
+
+        $isSobre = $form === 'polvo_sobre';
+        $rows = [$make($isSobre ? 'Sobre (Unidad)' : 'Unidad', 'unidad', 1, true)];
+
+        if (! $isSobre && $unitsPerBlister >= 2) {
+            if ($unitsPerBlister % 2 === 0) {
+                $rows[] = $make('Medio Blíster', 'medio_blister', intdiv($unitsPerBlister, 2), false);
+            }
+            $rows[] = $make('Blíster', 'blister', $unitsPerBlister, false);
+        }
+
+        if ($unitsPerBox >= 2) {
+            $rows[] = $make('Caja', 'caja', $unitsPerBox, false);
+        }
+
+        return $rows;
     }
 
     /**

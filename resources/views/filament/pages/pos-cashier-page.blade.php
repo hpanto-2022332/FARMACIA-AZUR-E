@@ -226,18 +226,44 @@
                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     />
 
+                    <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; opacity: 0.85; cursor: pointer;">
+                        <input type="checkbox" wire:model.live="showOutOfStock" />
+                        <span>Mostrar agotados de esta sucursal</span>
+                    </label>
+
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 0.75rem; max-height: 560px; overflow-y: auto;">
                         @forelse ($this->catalogProducts as $item)
                             <div style="border: 1px solid rgba(156, 163, 175, 0.35); border-radius: 0.65rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.55rem;">
                                 <div>
-                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.35rem; margin-bottom: 0.25rem;">
-                                        <span style="font-size: 0.7rem; opacity: 0.75;">{{ $item['sku'] }}</span>
-                                        <x-filament::badge :color="$item['stock_base'] > 0 ? 'success' : 'danger'">
-                                            {{ $item['stock_formatted'] }}
-                                        </x-filament::badge>
-                                    </div>
-                                    <div style="font-weight: 600; font-size: 0.875rem; line-height: 1.25;">
-                                        {{ $item['name'] }}
+                                    <div style="display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.25rem;">
+                                        @if (! empty($item['image_url']))
+                                            <img
+                                                src="{{ $item['image_url'] }}"
+                                                alt="{{ $item['name'] }}"
+                                                loading="lazy"
+                                                style="width: 54px; height: 54px; object-fit: cover; border-radius: 0.55rem; border: 1px solid rgba(56, 109, 195, 0.25); flex-shrink: 0; background: #FFFFFF;"
+                                            />
+                                        @else
+                                            <div
+                                                aria-hidden="true"
+                                                style="width: 54px; height: 54px; border-radius: 0.55rem; border: 1px dashed rgba(148, 163, 184, 0.45); display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(56, 109, 195, 0.06); color: #386DC3;"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" style="width: 24px; height: 24px;">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+                                                </svg>
+                                            </div>
+                                        @endif
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.2rem;">
+                                                <span style="font-size: 0.7rem; opacity: 0.75;">{{ $item['sku'] }}</span>
+                                                <x-filament::badge :color="$item['stock_base'] > 0 ? 'success' : 'danger'">
+                                                    {{ $item['stock_base'] > 0 ? $item['stock_formatted'] : 'Agotado' }}
+                                                </x-filament::badge>
+                                            </div>
+                                            <div style="font-weight: 600; font-size: 0.875rem; line-height: 1.25;">
+                                                {{ $item['name'] }}
+                                            </div>
+                                        </div>
                                     </div>
                                     @if (! empty($item['shelf_location']))
                                         <div style="margin-top: 0.25rem;">
@@ -395,6 +421,49 @@
                         </div>
                     @endif
 
+                    {{-- Descuentos autorizados por el administrador --}}
+                    @if ($this->availableDiscounts->isNotEmpty())
+                        <div style="padding: 0.65rem 0.75rem; border-radius: 0.6rem; border: 1px solid rgba(98, 88, 196, 0.35); background: rgba(98, 88, 196, 0.06); display: flex; flex-direction: column; gap: 0.45rem;">
+                            <label style="display: block; font-size: 0.75rem; font-weight: 700;">Descuento autorizado (opcional)</label>
+                            <select
+                                wire:model.live="selectedDiscountId"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.42rem 0.6rem; font-size: 0.82rem; background: transparent;"
+                            >
+                                <option value="" style="color: #111827;">Sin descuento</option>
+                                @foreach ($this->availableDiscounts as $disc)
+                                    <option
+                                        value="{{ $disc['id'] }}"
+                                        style="color: #111827;"
+                                        @disabled(! $disc['eligible'])
+                                    >
+                                        {{ $disc['name'] }} ({{ $disc['value_label'] }})
+                                        @if ($disc['eligible'])
+                                            — -Q{{ number_format($disc['calculated_amount'], 2) }}
+                                        @else
+                                            — {{ $disc['reason'] }}
+                                        @endif
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            @php
+                                $pickedDiscount = $selectedDiscountId
+                                    ? $this->availableDiscounts->firstWhere('id', (int) $selectedDiscountId)
+                                    : null;
+                            @endphp
+                            @if ($pickedDiscount)
+                                <div style="font-size: 0.74rem; line-height: 1.35; opacity: 0.9;">
+                                    <strong>Condición:</strong> {{ $pickedDiscount['description'] }}
+                                    @if (! $pickedDiscount['eligible'])
+                                        <div style="color: #EF4444; font-weight: 600; margin-top: 0.15rem;">
+                                            {{ $pickedDiscount['reason'] }}
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
                     {{-- Método de Pago y Botones Rápidos --}}
                     <div style="display: flex; flex-direction: column; gap: 0.65rem;">
                         <div>
@@ -494,6 +563,16 @@
 
                     {{-- Resumen Total y Vuelto --}}
                     <div style="border-top: 1px solid rgba(203, 213, 225, 0.6); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; font-variant-numeric: tabular-nums;">
+                        @if ($this->appliedDiscountAmount > 0)
+                            <div style="display: flex; justify-content: space-between; font-size: 0.9rem; opacity: 0.85;">
+                                <span>Subtotal:</span>
+                                <span>Q{{ number_format($this->cartSubtotal, 2) }}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.9rem; color: #6258C4; font-weight: 600;">
+                                <span>Descuento ({{ $this->appliedDiscount['name'] ?? '' }}):</span>
+                                <span>-Q{{ number_format($this->appliedDiscountAmount, 2) }}</span>
+                            </div>
+                        @endif
                         <div style="display: flex; justify-content: space-between; font-size: 1.25rem; font-weight: 700;">
                             <span>TOTAL A COBRAR:</span>
                             <span style="color: #386DC3;">Q{{ number_format($this->cartTotal, 2) }}</span>

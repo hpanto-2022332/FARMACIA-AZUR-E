@@ -120,6 +120,12 @@
                 <td>Ventas anuladas:</td>
                 <td class="right">{{ $summary['voided_orders_count'] }} (Q{{ number_format($summary['voided_sales'], 2) }})</td>
             </tr>
+            @if (($summary['discounts_total'] ?? 0) > 0)
+                <tr>
+                    <td>Descuentos otorgados:</td>
+                    <td class="right">-Q{{ number_format($summary['discounts_total'], 2) }}</td>
+                </tr>
+            @endif
             <tr>
                 <td>DTE FEL Certificadas:</td>
                 <td class="right">{{ $summary['fel_certified_count'] }}</td>

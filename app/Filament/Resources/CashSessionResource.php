@@ -141,6 +141,11 @@ class CashSessionResource extends Resource
                     ->color(fn (string $state): string => $state === 'abierta' ? 'success' : 'gray'),
             ])
             ->filters([
+                SelectFilter::make('user_id')
+                    ->label('Empleado / Cajero')
+                    ->relationship('user', 'name')
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('status')
                     ->label('Estado')
                     ->options([
@@ -149,6 +154,35 @@ class CashSessionResource extends Resource
                     ]),
             ])
             ->recordActions([
+                Action::make('ver_ventas_turno')
+                    ->label('Ver ventas del turno')
+                    ->icon(Heroicon::OutlinedListBullet)
+                    ->color('info')
+                    ->modalWidth('5xl')
+                    ->modalHeading(fn (CashSession $record): string => "Ventas del turno #{$record->id} — {$record->user?->name}")
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->visible(function (CashSession $record): bool {
+                        $user = auth()->user();
+
+                        return $user !== null && ($user->isSuperAdmin() || (int) $user->id === (int) $record->user_id);
+                    })
+                    ->modalContent(function (CashSession $record) {
+                        $orders = \App\Models\Order::query()
+                            ->with(['items.product', 'items.presentation'])
+                            ->where('cash_session_id', $record->id)
+                            ->orderByDesc('created_at')
+                            ->get();
+
+                        $completed = $orders->where('order_status', 'completado');
+
+                        return view('filament.cash-sessions.sales-modal', [
+                            'session' => $record->loadMissing(['user', 'branch']),
+                            'orders' => $orders,
+                            'completedCount' => $completed->count(),
+                            'completedTotal' => (float) $completed->sum('total'),
+                        ]);
+                    }),
                 Action::make('movimiento_caja')
                     ->label('Ingreso / Retiro')
                     ->icon(Heroicon::OutlinedArrowsUpDown)

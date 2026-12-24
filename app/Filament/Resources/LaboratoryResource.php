@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\LaboratoryResource\Pages\ManageLaboratories;
+use App\Models\Branch;
 use App\Models\Laboratory;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
@@ -109,17 +111,70 @@ class LaboratoryResource extends Resource
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('products_count')
-                    ->label('Productos')
+                    ->label('Medicamentos')
                     ->counts('products')
-                    ->badge(),
+                    ->badge()
+                    ->color('info')
+                    ->tooltip('Haz clic para ver los medicamentos de esta casa farmacéutica')
+                    ->action(
+                        Action::make('ver_medicamentos_badge')
+                            ->modalWidth('5xl')
+                            ->modalHeading(fn (Laboratory $record): string => "Medicamentos — {$record->name}")
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Cerrar')
+                            ->modalContent(fn (Laboratory $record) => static::renderProductsModal($record))
+                    ),
                 IconColumn::make('is_active')
                     ->label('Activo')
                     ->boolean(),
             ])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                Action::make('ver_medicamentos')
+                    ->label('Ver medicamentos')
+                    ->icon(Heroicon::OutlinedQueueList)
+                    ->color('info')
+                    ->modalWidth('5xl')
+                    ->modalHeading(fn (Laboratory $record): string => "Medicamentos — {$record->name}")
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->modalContent(fn (Laboratory $record) => static::renderProductsModal($record)),
+                EditAction::make()->label('Editar'),
+                DeleteAction::make()->label('Eliminar'),
             ]);
+    }
+
+    protected static function renderProductsModal(Laboratory $record)
+    {
+        $user = auth()->user();
+        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
+        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+        $today = now()->toDateString();
+
+        $branches = Branch::query()
+            ->where('is_active', true)
+            ->when($scopedBranchId !== null, fn ($q) => $q->whereKey($scopedBranchId))
+            ->orderBy('id')
+            ->get();
+
+        $query = $record->products()->with(['presentations', 'branchProducts']);
+        foreach ($branches as $branch) {
+            $alias = 'stock_branch_' . $branch->id;
+            $query->withSum(['inventoryBatches as ' . $alias => fn ($q) => $q
+                ->where('branch_id', $branch->id)
+                ->where('expiration_date', '>=', $today),
+            ], 'quantity');
+        }
+
+        $totalCount = $record->products()->count();
+        $products = $query->orderBy('name')->limit(300)->get();
+
+        return view('filament.laboratories.products-modal', [
+            'laboratory' => $record,
+            'products' => $products,
+            'branches' => $branches,
+            'scopedBranchId' => $scopedBranchId,
+            'totalCount' => $totalCount,
+        ]);
     }
 
     public static function getPages(): array

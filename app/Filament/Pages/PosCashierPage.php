@@ -7,6 +7,7 @@ use App\Models\CashSession;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\CashSessionService;
+use App\Services\DiscountService;
 use App\Services\FelService;
 use App\Services\OrderService;
 use BackedEnum;
@@ -37,6 +38,10 @@ class PosCashierPage extends Page
     public string $barcodeInput = '';
 
     public string $searchQuery = '';
+
+    public bool $showOutOfStock = false;
+
+    public ?int $selectedDiscountId = null;
 
     /**
      * Carrito indexado por presentation_id para permitir vender el mismo producto
@@ -96,9 +101,11 @@ class PosCashierPage extends Page
     public function updatedBranchId(): void
     {
         $this->cart = [];
+        $this->selectedDiscountId = null;
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
         $this->lastClosedSessionId = null;
+        unset($this->catalogProducts, $this->availableDiscounts);
     }
 
     #[Computed]
@@ -152,6 +159,17 @@ class PosCashierPage extends Page
 
         return Product::query()
             ->where('is_active', true)
+            ->when(
+                ! $this->showOutOfStock,
+                fn ($q) => $q->whereHas('inventoryBatches', fn ($ib) => $ib
+                    ->where('branch_id', $this->branchId)
+                    ->where('quantity', '>', 0)
+                    ->whereDate('expiration_date', '>=', $today)),
+                fn ($q) => $q->where(function ($sub): void {
+                    $sub->whereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $this->branchId))
+                        ->orWhereHas('inventoryBatches', fn ($ib) => $ib->where('branch_id', $this->branchId));
+                }),
+            )
             ->when($term !== '', function ($query) use ($term): void {
                 $query->where(function ($sub) use ($term): void {
                     $sub->where('name', 'like', "%{$term}%")
@@ -173,7 +191,7 @@ class PosCashierPage extends Page
                 ->where('expiration_date', '>=', $today),
             ], 'quantity')
             ->orderBy('name')
-            ->limit(12)
+            ->limit(24)
             ->get()
             ->map(function (Product $product): array {
                 $stockBase = (int) ($product->available_stock_sum ?? 0);
@@ -187,6 +205,7 @@ class PosCashierPage extends Page
                     'therapeutic_use' => $product->therapeutic_use,
                     'dosage_instructions' => $product->dosage_instructions,
                     'shelf_location' => $product->shelfLocationForBranch($this->branchId),
+                    'image_url' => $product->image_path ? '/storage/' . ltrim($product->image_path, '/') : null,
                     'requires_prescription' => (bool) $product->requires_prescription,
                     'stock_base' => $stockBase,
                     'stock_formatted' => $product->formatBaseUnits($stockBase),
@@ -202,9 +221,51 @@ class PosCashierPage extends Page
     }
 
     #[Computed]
-    public function cartTotal(): float
+    public function cartSubtotal(): float
     {
         return round(collect($this->cart)->sum(fn (array $item): float => $item['price'] * $item['quantity']), 2);
+    }
+
+    #[Computed]
+    public function availableDiscounts(): Collection
+    {
+        if (! $this->branchId) {
+            return collect();
+        }
+
+        $lines = array_values(array_map(fn (array $item): array => [
+            'product_id' => $item['product_id'],
+            'line_subtotal' => round($item['price'] * $item['quantity'], 2),
+        ], $this->cart));
+
+        return app(DiscountService::class)->evaluateForCart($lines, (int) $this->branchId, $this->cartSubtotal);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function appliedDiscount(): ?array
+    {
+        if (! $this->selectedDiscountId) {
+            return null;
+        }
+
+        $match = $this->availableDiscounts->firstWhere('id', (int) $this->selectedDiscountId);
+
+        return ($match && $match['eligible']) ? $match : null;
+    }
+
+    #[Computed]
+    public function appliedDiscountAmount(): float
+    {
+        return round((float) ($this->appliedDiscount['calculated_amount'] ?? 0.0), 2);
+    }
+
+    #[Computed]
+    public function cartTotal(): float
+    {
+        return round(max(0.0, $this->cartSubtotal - $this->appliedDiscountAmount), 2);
     }
 
     #[Computed]
@@ -311,9 +372,12 @@ class PosCashierPage extends Page
 
         if ($usedBaseInCart + $unitsToAdd > $availableBase) {
             $this->dispatch('pos-beep', type: 'error');
+            $message = $availableBase <= 0
+                ? 'Este producto no tiene existencias en la sucursal seleccionada.'
+                : "Disponible en sucursal: {$product->formatBaseUnits($availableBase)}.";
             Notification::make()
                 ->title("Stock insuficiente para {$product->name} ({$presentation->name})")
-                ->body("Disponible en sucursal: {$product->formatBaseUnits($availableBase)}.")
+                ->body($message)
                 ->warning()
                 ->send();
 
@@ -403,6 +467,7 @@ class PosCashierPage extends Page
     public function clearCart(): void
     {
         $this->cart = [];
+        $this->selectedDiscountId = null;
         $this->cashAmount = '';
         $this->cardAmount = '';
         $this->referenceNumber = '';
@@ -553,6 +618,7 @@ class PosCashierPage extends Page
 
             $order = app(OrderService::class)->processPosSale([
                 'branch_id' => $this->branchId,
+                'discount_id' => $this->appliedDiscountAmount > 0 ? $this->selectedDiscountId : null,
                 'nit' => $this->customerNit,
                 'customer_name' => $this->customerName,
                 'customer_address' => $this->customerAddress,

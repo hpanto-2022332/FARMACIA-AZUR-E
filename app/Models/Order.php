@@ -24,6 +24,9 @@ class Order extends Model
         'payment_method',
         'order_status',
         'subtotal',
+        'discount_id',
+        'discount_name',
+        'discount_amount',
         'delivery_fee',
         'total',
         'amount_received',
@@ -36,11 +39,20 @@ class Order extends Model
     {
         return [
             'subtotal' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_received' => 'decimal:2',
             'change_given' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Descuento autorizado aplicado a la venta (null si no se aplicó).
+     */
+    public function discount(): BelongsTo
+    {
+        return $this->belongsTo(Discount::class);
     }
 
     /**

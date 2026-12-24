@@ -66,6 +66,7 @@ class AccountingClosingService
         $voidedOrdersCount = (clone $voidedOrdersQuery)->count();
 
         $netSales = round((float) (clone $completedOrdersQuery)->sum('total'), 2);
+        $discountsTotal = round((float) (clone $completedOrdersQuery)->sum('discount_amount'), 2);
         $voidedSales = round((float) (clone $voidedOrdersQuery)->sum('total'), 2);
         $grossSales = round($netSales + $voidedSales, 2);
 
@@ -177,6 +178,7 @@ class AccountingClosingService
             'open_sessions_count' => $openSessionsCount,
             'cash_sessions_count' => $closedSessionsCount,
             'gross_sales' => $grossSales,
+            'discounts_total' => $discountsTotal,
             'voided_sales' => $voidedSales,
             'net_sales' => $netSales,
             'taxable_base' => $taxableBase,

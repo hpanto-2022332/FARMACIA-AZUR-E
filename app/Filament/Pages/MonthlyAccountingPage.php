@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Branch;
 use App\Models\MonthlyClosing;
+use App\Models\Order;
 use App\Services\AccountingClosingService;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -20,9 +21,9 @@ class MonthlyAccountingPage extends Page
 
     protected static string | UnitEnum | null $navigationGroup = 'Contabilidad y Cierres';
 
-    protected static ?string $navigationLabel = 'Cierre Mensual y Reportes';
+    protected static ?string $navigationLabel = 'Cierre Mensual por Sede';
 
-    protected static ?string $title = 'Cierre Mensual Contable y Reportes Excel';
+    protected static ?string $title = 'Cierre Mensual Contable por Sede y Reportes Excel';
 
     protected static ?int $navigationSort = 1;
 
@@ -32,9 +33,8 @@ class MonthlyAccountingPage extends Page
 
     public int $month;
 
-    public ?int $branchId = null;
-
-    public string $closingNotes = '';
+    /** @var array<int, string> Notas de cierre indexadas por branch_id */
+    public array $closingNotesByBranch = [];
 
     public static function canAccess(): bool
     {
@@ -45,11 +45,6 @@ class MonthlyAccountingPage extends Page
     {
         $this->year = (int) now()->year;
         $this->month = (int) now()->month;
-
-        $user = auth()->user();
-        if ($user && ! $user->isSuperAdmin()) {
-            $this->branchId = $user->branch_id;
-        }
     }
 
     #[Computed]
@@ -81,22 +76,60 @@ class MonthlyAccountingPage extends Page
     #[Computed]
     public function branches(): Collection
     {
-        return Branch::query()->where('is_active', true)->orderBy('name')->get();
+        $user = auth()->user();
+
+        return Branch::query()
+            ->where('is_active', true)
+            ->when($user && ! $user->isSuperAdmin(), fn ($q) => $q->whereKey($user->branch_id))
+            ->orderBy('id')
+            ->get();
     }
 
     /**
-     * @return array<string, mixed>
+     * Resumen contable y tabla de ventas separados por cada sede.
+     *
+     * @return array<int, array{branch: Branch, summary: array<string, mixed>, sales: Collection<int, Order>}>
      */
     #[Computed]
-    public function summary(): array
+    public function summariesByBranch(): array
     {
-        $effectiveBranchId = $this->isSuperAdmin ? $this->branchId : auth()->user()?->branch_id;
+        $service = app(AccountingClosingService::class);
+        $blocks = [];
 
-        return app(AccountingClosingService::class)->buildMonthlySummary(
-            year: $this->year,
-            month: $this->month,
-            branchId: $effectiveBranchId ?: null,
-        );
+        foreach ($this->branches as $branch) {
+            $summary = $service->buildMonthlySummary($this->year, $this->month, (int) $branch->id);
+
+            $sales = Order::query()
+                ->with(['cashier', 'items.product', 'items.presentation'])
+                ->where('branch_id', $branch->id)
+                ->whereBetween('created_at', [$summary['period_start'], $summary['period_end']])
+                ->latest('created_at')
+                ->limit(100)
+                ->get();
+
+            $blocks[] = [
+                'branch' => $branch,
+                'summary' => $summary,
+                'sales' => $sales,
+            ];
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Consolidado global (solo lectura, para referencia del Super Admin).
+     *
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function consolidatedSummary(): ?array
+    {
+        if (! $this->isSuperAdmin) {
+            return null;
+        }
+
+        return app(AccountingClosingService::class)->buildMonthlySummary($this->year, $this->month, null);
     }
 
     #[Computed]
@@ -110,26 +143,21 @@ class MonthlyAccountingPage extends Page
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->orderByDesc('closed_at')
-            ->limit(24)
+            ->limit(36)
             ->get();
     }
 
     public function updatedYear(): void
     {
-        unset($this->summary);
+        unset($this->summariesByBranch, $this->consolidatedSummary);
     }
 
     public function updatedMonth(): void
     {
-        unset($this->summary);
+        unset($this->summariesByBranch, $this->consolidatedSummary);
     }
 
-    public function updatedBranchId(): void
-    {
-        unset($this->summary);
-    }
-
-    public function closeSelectedMonth(): void
+    public function closeBranchMonth(int $branchId): void
     {
         $user = auth()->user();
         if (! $user || ! $user->canViewAccounting()) {
@@ -138,30 +166,35 @@ class MonthlyAccountingPage extends Page
             return;
         }
 
-        $effectiveBranchId = $user->isSuperAdmin()
-            ? ($this->branchId ?: null)
-            : $user->branch_id;
+        if (! $user->isSuperAdmin() && (int) $user->branch_id !== $branchId) {
+            Notification::make()->title('No puedes cerrar otra sucursal')->danger()->send();
+
+            return;
+        }
+
+        $branchName = Branch::query()->whereKey($branchId)->value('name') ?? "Sucursal #{$branchId}";
+        $notes = trim((string) ($this->closingNotesByBranch[$branchId] ?? ''));
 
         try {
             app(AccountingClosingService::class)->closeMonth(
                 year: $this->year,
                 month: $this->month,
-                branchId: $effectiveBranchId,
+                branchId: $branchId,
                 userId: (int) $user->id,
-                notes: $this->closingNotes !== '' ? $this->closingNotes : null,
+                notes: $notes !== '' ? $notes : null,
             );
 
-            $this->closingNotes = '';
-            unset($this->summary, $this->closingHistory);
+            $this->closingNotesByBranch[$branchId] = '';
+            unset($this->summariesByBranch, $this->consolidatedSummary, $this->closingHistory);
 
             Notification::make()
-                ->title('Cierre mensual registrado correctamente')
-                ->body('Los saldos fiscales y de caja del período quedaron archivados.')
+                ->title("Cierre mensual registrado — {$branchName}")
+                ->body('Los saldos y ventas de esta sede quedaron archivados por separado.')
                 ->success()
                 ->send();
         } catch (Throwable $exception) {
             Notification::make()
-                ->title('No se pudo cerrar el mes')
+                ->title("No se pudo cerrar {$branchName}")
                 ->body($exception->getMessage())
                 ->danger()
                 ->send();

@@ -51,16 +51,16 @@ class PageGuides
                 'title' => 'Casas Farmacéuticas',
                 'summary' => 'Catálogo de casas farmacéuticas / laboratorios fabricantes asociados a los medicamentos.',
                 'tips' => [
-                    'Cada hoja de Google Sheets o Excel sincroniza automáticamente la columna de Casa Farmacéutica aquí.',
+                    'Haz clic en el número de la columna "Medicamentos" o en "Ver medicamentos" para desplegar la lista completa de productos de esa casa farmacéutica con sus existencias por sucursal.',
                 ],
             ],
             'filament.admin.resources.products.index' => [
-                'title' => 'Catálogo de Medicamentos y Presentaciones',
-                'summary' => 'Define cada medicamento, su unidad mínima base (ej. Pastilla, Frasco), su ubicación en estantería por sucursal y sus presentaciones de venta (Unidad, Medio Blíster, Blíster, Caja, Sobre).',
+                'title' => 'Catálogo de Medicamentos, Empaque, Precios y Existencias',
+                'summary' => 'Registra medicamentos con su foto opcional, empaque (unidades por blíster y blísters por caja), alerta de stock bajo parametrizable, precios y existencias iniciales por sucursal.',
                 'tips' => [
-                    'Usa el botón "Agregar presentación" dentro del formulario para definir cada forma de venta y escanear su código de barras.',
-                    'En el campo "Ubicación / Estantería" puedes indicar o revisar el estante (ej. I1, A8, D1, L2) que también se sincroniza desde Excel/Google Sheets y se ve en Caja (POS).',
-                    'Por seguridad, solo el Super Administrador puede eliminar productos del catálogo (si ya tienen ventas, se bloquea y se recomienda desactivarlo).',
+                    'En "Empaque y conversiones" indica cuántas pastillas trae 1 blíster y cuántos blísters trae 1 caja. Al crear o usar "Ingresar existencias" puedes combinar cajas, blísters y unidades sueltas.',
+                    'En "Alerta de stock bajo" elige Cajas, Blísters o Unidades (ej. 6 Blísters = 1 caja y media). El tablero muestra qué productos llegaron a ese mínimo.',
+                    'Usa el botón "Precios" en cada fila para actualizar precios rápidamente, y ten presente que solo el Super Admin puede eliminar productos sin ventas.',
                 ],
             ],
             'filament.admin.resources.inventory-batches.index' => [
@@ -89,37 +89,44 @@ class PageGuides
                 ],
             ],
             'filament.admin.resources.orders.index' => [
-                'title' => 'Registro Interno de Ventas (Exclusivo Super Admin)',
-                'summary' => 'Consulta interna de todas las ventas registradas en mostrador, tickets de control de 80 mm y anulaciones (oculto para empleadas y supervisoras).',
+                'title' => 'Registro Interno de Ventas por Sede (Exclusivo Super Admin)',
+                'summary' => 'Consulta interna separada en pestañas para Sumpango y Ciudad de Guatemala, mostrando fecha, hora, empleado, productos vendidos, descuentos y tickets de 80 mm.',
                 'tips' => [
-                    'Cuando activen FEL en el futuro (FEL_ENABLED=true), aquí aparecerán también las certificaciones y reintentos ante la SAT.',
-                    'Haz clic en "Ticket 80mm" para ver o imprimir el comprobante interno.',
+                    'Usa las pestañas superiores para revisar por separado Sumpango y Ciudad de Guatemala, y filtra por empleado o rango de fechas.',
                     'Usa "Anular Venta" solo para revertir una operación: devuelve el stock al lote FEFO y registra la devolución en Kardex.',
                 ],
             ],
-            'filament.admin.pages.inventory-excel-import-page' => [
-                'title' => 'Sincronizar Google Sheets / Excel por Sucursal y Respaldos',
-                'summary' => 'Importa inventarios independientes para Sumpango y Ciudad de Guatemala desde Google Sheets o Excel (.xlsx/.csv) con respaldo automático.',
+            'filament.admin.resources.discounts.index' => [
+                'title' => 'Descuentos Autorizados',
+                'summary' => 'Crea promociones o descuentos por porcentaje o monto fijo con una instrucción clara que verán las empleadas en Caja.',
                 'tips' => [
-                    '1) Elige la sucursal (Sumpango o Ciudad de Guatemala), pega su URL de Google Sheets o sube su Excel. 2) Antes de aplicar cambios, el sistema guarda un Backup automático.',
-                    'Las columnas "Casa Farmacéutica", "Descripción" (uso terapéutico) y "Ubicacion" (estantería/anaquel) se parametrizan automáticamente; cualquier columna extra queda guardada por sucursal en JSON.',
-                    'Si ocurre un error o se borran datos, el Super Admin puede restaurar cualquier respaldo anterior desde la tabla inferior.',
+                    'Solo el Super Admin crea, edita o elimina descuentos; las empleadas únicamente pueden elegir los que el sistema valide como elegibles en Caja.',
+                    'Puedes limitar cada descuento por compra mínima, sucursal, fechas de vigencia o productos específicos.',
+                ],
+            ],
+            'filament.admin.pages.inventory-excel-import-page' => [
+                'title' => 'Respaldos y Limpieza de Inventario',
+                'summary' => 'Crea respaldos del inventario y, solo el Super Admin, limpia el inventario cargado anteriormente desde Google Sheets / Excel.',
+                'tips' => [
+                    'La carga desde Google Sheets / Excel está desactivada: el inventario se ingresa manualmente desde "Medicamentos y Productos" con el botón "Ingresar existencias".',
+                    'Antes de limpiar, el sistema guarda un respaldo automático (tipo PRE_PURGE) que puedes restaurar desde la tabla de respaldos.',
+                    'La limpieza conserva los productos y lotes que ya tienen ventas, devoluciones o traslados para no perder el historial contable.',
                 ],
             ],
             'filament.admin.resources.cash-sessions.index' => [
-                'title' => 'Turnos, Corte Z y Arqueos Ciegos de Caja',
-                'summary' => 'Controla aperturas de turno, ingresos/retiros menores de efectivo, cierres con arqueo ciego e impresión de Corte Z.',
+                'title' => 'Turnos, Corte Z y Ventas por Turno',
+                'summary' => 'Controla aperturas de turno por sede, ingresos/retiros menores, cierres con arqueo ciego, Corte Z y el detalle de ventas realizadas por cada empleado en su turno.',
                 'tips' => [
-                    'Durante un turno abierto el cajero no ve el saldo esperado; al cerrar cuenta el efectivo físico e ingresa el monto contado.',
-                    'Al cerrar el turno se habilitan los botones "Corte Z" (ticket térmico 80 mm imprimible para firmar) y "Excel" (detalle completo con logotipo).',
+                    'Haz clic en "Ver ventas del turno" para revisar cada venta registrada en ese turno con la hora exacta y los productos vendidos.',
+                    'Al cerrar el turno se habilitan "Corte Z" (ticket térmico 80 mm) y "Excel" (detalle completo con logotipo).',
                 ],
             ],
             'filament.admin.pages.monthly-accounting-page' => [
-                'title' => 'Cierre Mensual Contable y Libros Excel',
-                'summary' => 'Consolida ventas brutas, anulaciones, IVA débito fiscal FEL (12%), métodos de pago y arqueos de caja del mes por sucursal o global.',
+                'title' => 'Cierre Mensual Contable por Sede',
+                'summary' => 'Muestra las ventas, descuentos, métodos de pago y cierres de caja separados para Sumpango y Ciudad de Guatemala, cada uno con su propio botón de cierre y Excel.',
                 'tips' => [
-                    'Descarga en un clic el libro Excel (.xlsx) con el logotipo oficial de Farmacia AZUR-E S.A. en 3 pestañas: Resumen Contable, Libro de Ventas FEL y Cortes de Caja.',
-                    'Antes de ejecutar "Cerrar Mes Contable", verifica que no queden turnos de caja abiertos en el período para congelar los saldos exactos.',
+                    'Cada sede tiene su propia tabla de ventas, su propio botón "Cerrar mes" y su propia descarga de Excel (.xlsx) con el logotipo oficial.',
+                    'Al final encontrarás un bloque plegable de solo lectura con el resumen consolidado de ambas sedes.',
                 ],
             ],
             'filament.admin.auth.profile' => [

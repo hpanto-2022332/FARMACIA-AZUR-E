@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\LowStockAlertsTable;
 use App\Filament\Widgets\PharmacyInventoryStatsOverview;
 use App\Filament\Widgets\UserSessionOverviewWidget;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
@@ -68,6 +69,7 @@ class AdminPanelProvider extends PanelProvider
             ->widgets([
                 UserSessionOverviewWidget::class,
                 PharmacyInventoryStatsOverview::class,
+                LowStockAlertsTable::class,
             ])
             ->renderHook(
                 PanelsRenderHook::HEAD_END,

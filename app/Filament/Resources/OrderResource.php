@@ -8,11 +8,13 @@ use App\Services\FelService;
 use App\Services\OrderService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
@@ -83,7 +85,7 @@ class OrderResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['branch', 'customer', 'cashier', 'items', 'invoice'])
+            ->with(['branch', 'customer', 'cashier', 'items.product', 'items.presentation', 'invoice'])
             ->latest('created_at')
             ->latest('id');
 
@@ -107,18 +109,57 @@ class OrderResource extends Resource
                     ->sortable(),
                 TextColumn::make('created_at')
                     ->label('Fecha')
-                    ->dateTime('d/m/Y H:i')
+                    ->date('d/m/Y')
                     ->sortable(),
+                TextColumn::make('sale_time')
+                    ->label('Hora')
+                    ->state(fn (Order $record): ?string => $record->created_at?->format('H:i'))
+                    ->badge()
+                    ->color('gray'),
                 TextColumn::make('branch.name')
                     ->label('Sucursal')
                     ->badge(),
+                TextColumn::make('products_summary')
+                    ->label('Productos vendidos')
+                    ->state(function (Order $record): string {
+                        $grouped = [];
+                        foreach ($record->items as $item) {
+                            $pName = $item->product?->name ?? 'Producto';
+                            $presName = $item->presentation?->name ?? 'Unidad';
+                            $key = "{$pName} ({$presName})";
+                            $grouped[$key] = ($grouped[$key] ?? 0) + (int) $item->quantity;
+                        }
+
+                        if (empty($grouped)) {
+                            return '-';
+                        }
+
+                        return collect($grouped)
+                            ->map(fn (int $qty, string $label): string => "{$qty}× {$label}")
+                            ->implode(', ');
+                    })
+                    ->wrap()
+                    ->limit(70)
+                    ->tooltip(function (Order $record): string {
+                        return $record->items
+                            ->map(fn ($i): string => "{$i->quantity}× " . ($i->product?->name ?? 'Producto') . ' (' . ($i->presentation?->name ?? 'Unidad') . ')')
+                            ->implode(' | ');
+                    }),
                 TextColumn::make('customer.name')
                     ->label('Cliente')
                     ->placeholder('Consumidor Final (C/F)')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('cashier.name')
-                    ->label('Cajero')
-                    ->placeholder('-'),
+                    ->label('Empleado / Cajero')
+                    ->placeholder('-')
+                    ->searchable(),
+                TextColumn::make('discount_amount')
+                    ->label('Descuento')
+                    ->money('GTQ')
+                    ->description(fn (Order $record): ?string => $record->discount_name)
+                    ->color(fn ($state): string => (float) $state > 0 ? 'primary' : 'gray')
+                    ->toggleable(),
                 TextColumn::make('payment_method')
                     ->label('Pago')
                     ->badge()
@@ -160,6 +201,11 @@ class OrderResource extends Resource
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
                     ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false),
+                SelectFilter::make('cashier_id')
+                    ->label('Empleado / Cajero')
+                    ->relationship('cashier', 'name')
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('order_status')
                     ->label('Estado')
                     ->options([
@@ -167,6 +213,17 @@ class OrderResource extends Resource
                         'anulado' => 'Anulado',
                         'pendiente' => 'Pendiente',
                     ]),
+                Filter::make('fecha')
+                    ->label('Rango de fechas')
+                    ->schema([
+                        DatePicker::make('desde')->label('Desde'),
+                        DatePicker::make('hasta')->label('Hasta'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when($data['desde'] ?? null, fn (Builder $q, $date) => $q->whereDate('created_at', '>=', $date))
+                            ->when($data['hasta'] ?? null, fn (Builder $q, $date) => $q->whereDate('created_at', '<=', $date));
+                    }),
             ])
             ->recordActions([
                 Action::make('imprimir_ticket')

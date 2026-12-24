@@ -173,6 +173,7 @@ class OrderService
             ]);
 
             $subtotal = 0.0;
+            $discountCartLines = [];
 
             foreach ($preparedLines as $line) {
                 $product = $line['product'];
@@ -182,6 +183,10 @@ class OrderService
                 $remainingSubtotal = $line['line_subtotal'];
                 $remainingPacks = $line['pack_quantity'];
                 $subtotal += $line['line_subtotal'];
+                $discountCartLines[] = [
+                    'product_id' => $product->id,
+                    'line_subtotal' => $line['line_subtotal'],
+                ];
 
                 foreach ($lockedBatchesByProduct[$product->id] as $batch) {
                     if ($remainingUnits <= 0) {
@@ -232,7 +237,23 @@ class OrderService
                 }
             }
 
-            $total = round($subtotal, 2);
+            $subtotal = round($subtotal, 2);
+            $discountId = ! empty($payload['discount_id']) ? (int) $payload['discount_id'] : null;
+            $appliedDiscount = null;
+            $discountAmount = 0.0;
+
+            if ($discountId) {
+                $resolvedDiscount = app(DiscountService::class)->validateAndCalculate(
+                    $discountId,
+                    $discountCartLines,
+                    $branchId,
+                    $subtotal
+                );
+                $appliedDiscount = $resolvedDiscount['discount'];
+                $discountAmount = $resolvedDiscount['amount'];
+            }
+
+            $total = round(max(0.0, $subtotal - $discountAmount), 2);
 
             $totalPaid = 0.0;
             $validPayments = [];
@@ -290,7 +311,10 @@ class OrderService
 
             $order->update([
                 'payment_method' => $summaryMethod,
-                'subtotal' => $total,
+                'subtotal' => $subtotal,
+                'discount_id' => $appliedDiscount?->id,
+                'discount_name' => $appliedDiscount?->name,
+                'discount_amount' => $discountAmount,
                 'total' => $total,
                 'amount_received' => round($totalPaid, 2),
                 'change_given' => $changeGiven,

@@ -94,6 +94,59 @@ class InventoryService
     }
 
     /**
+     * Ingresa existencias capturadas como cajas + blísters sueltos + unidades sueltas y las convierte
+     * a unidades base según el empaque definido en el producto (genera lote y movimiento de Kardex).
+     *
+     * @param  array{product_id:int, branch_id:int, boxes?:int, blisters?:int, units?:int, batch_number:string, expiration_date:string, cost_price?:float, notes?:string|null}  $data
+     */
+    public function registerStockByPacks(array $data, int $userId): InventoryBatch
+    {
+        $product = Product::query()->findOrFail((int) $data['product_id']);
+
+        $boxes = max(0, (int) ($data['boxes'] ?? 0));
+        $blisters = max(0, (int) ($data['blisters'] ?? 0));
+        $units = max(0, (int) ($data['units'] ?? 0));
+
+        $unitsPerBox = (int) ($product->units_per_box ?: $product->unitsForPackType('caja'));
+        $unitsPerBlister = (int) ($product->units_per_blister ?: 0);
+
+        if ($boxes > 0 && $unitsPerBox <= 1) {
+            throw new InvalidArgumentException('Este producto no tiene definidas las unidades por caja. Edítalo en "Empaque y conversiones" antes de ingresar cajas.');
+        }
+
+        if ($blisters > 0 && $unitsPerBlister <= 1) {
+            throw new InvalidArgumentException('Este producto no tiene definidas las unidades por blíster. Edítalo en "Empaque y conversiones" antes de ingresar blísters.');
+        }
+
+        $baseQuantity = ($boxes * max(1, $unitsPerBox)) + ($blisters * max(1, $unitsPerBlister)) + $units;
+
+        if ($baseQuantity <= 0) {
+            throw new InvalidArgumentException('Indica al menos una caja, un blíster o una unidad para ingresar.');
+        }
+
+        $detail = [];
+        if ($boxes > 0) {
+            $detail[] = "{$boxes} caja(s)";
+        }
+        if ($blisters > 0) {
+            $detail[] = "{$blisters} blíster(es)";
+        }
+        if ($units > 0) {
+            $detail[] = "{$units} unidad(es)";
+        }
+
+        return $this->registerBatchEntry([
+            'product_id' => $product->id,
+            'branch_id' => (int) $data['branch_id'],
+            'batch_number' => $data['batch_number'],
+            'expiration_date' => $data['expiration_date'],
+            'quantity' => $baseQuantity,
+            'cost_price' => (float) ($data['cost_price'] ?? 0),
+            'notes' => ($data['notes'] ?? 'Ingreso manual de existencias') . ' (' . implode(' + ', $detail) . ')',
+        ], $userId);
+    }
+
+    /**
      * Registra el ingreso de un lote nuevo (o suma stock si el lote ya existe en esa sucursal)
      * convirtiendo automáticamente si se eligió una presentación (ej. Cajas -> unidades base)
      * y generando el movimiento en el Kardex.

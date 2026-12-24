@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\StockTransfer;
+use App\Support\StockAlerts;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget;
@@ -64,7 +65,7 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
             ->first();
 
         $totalUnits = (int) ($batchMetrics?->total_units ?? 0);
-        $lowStockCount = (int) ($batchMetrics?->low_stock_count ?? 0);
+        $lowStockCount = StockAlerts::lowStockRows($branchId)->count();
         $expiring30 = (int) ($batchMetrics?->expiring_30 ?? 0);
         $expiring60 = (int) ($batchMetrics?->expiring_60 ?? 0);
         $expiring90 = (int) ($batchMetrics?->expiring_90 ?? 0);
@@ -80,8 +81,8 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedCube)
                 ->color('info'),
 
-            Stat::make('Lotes con Stock Bajo', number_format($lowStockCount))
-                ->description("Debajo o igual al mínimo — {$branchName}")
+            Stat::make('Productos con Stock Bajo', number_format($lowStockCount))
+                ->description("Igual o debajo de su alerta — {$branchName}")
                 ->icon(Heroicon::OutlinedExclamationTriangle)
                 ->color($lowStockCount > 0 ? 'danger' : 'success'),
 

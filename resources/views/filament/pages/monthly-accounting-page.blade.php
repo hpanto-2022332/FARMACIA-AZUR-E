@@ -1,213 +1,250 @@
 <x-filament-panels::page>
-    @php
-        $summary = $this->summary;
-        $effectiveBranchId = $this->isSuperAdmin ? ($this->branchId ?: null) : auth()->user()?->branch_id;
-        $exportUrl = route('accounting.monthly.excel', array_filter([
-            'year' => $this->year,
-            'month' => $this->month,
-            'branch_id' => $effectiveBranchId,
-        ], fn ($v) => $v !== null));
-        $existingClosing = $summary['existing_closing'];
-    @endphp
-
     <div style="display: flex; flex-direction: column; gap: 1.25rem; font-variant-numeric: tabular-nums;">
-        {{-- Barra de período, sucursal y exportación directa a Excel --}}
+        {{-- Selector único de año y mes --}}
         <x-filament::section>
             <x-slot name="heading">
-                Selección de Período Contable y Exportación
+                Período Contable (cortes y ventas separados por sede)
             </x-slot>
 
-            <div style="display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: flex-end; justify-content: space-between;">
-                <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end;">
-                    <div>
-                        <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">Año</label>
-                        <select
-                            wire:model.live="year"
-                            style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.75rem; font-size: 0.875rem; background: transparent;"
-                        >
-                            @foreach ($this->availableYears as $y)
-                                <option value="{{ $y }}">{{ $y }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">Mes</label>
-                        <select
-                            wire:model.live="month"
-                            style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.75rem; font-size: 0.875rem; background: transparent;"
-                        >
-                            @foreach ($this->monthOptions as $num => $name)
-                                <option value="{{ $num }}">{{ $name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">Alcance / Sucursal</label>
-                        @if ($this->isSuperAdmin)
-                            <select
-                                wire:model.live="branchId"
-                                style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.75rem; font-size: 0.875rem; background: transparent; min-width: 240px;"
-                            >
-                                <option value="">Consolidado (Todas las sucursales)</option>
-                                @foreach ($this->branches as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>
-                                @endforeach
-                            </select>
-                        @else
-                            <div style="padding: 0.48rem 0.75rem; border-radius: 0.5rem; border: 1px solid #CBD5E1; font-size: 0.875rem; font-weight: 600;">
-                                {{ auth()->user()?->branch?->name ?? 'Mi Sucursal' }}
-                            </div>
-                        @endif
-                    </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: flex-end;">
+                <div>
+                    <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">Año</label>
+                    <select
+                        wire:model.live="year"
+                        style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.75rem; font-size: 0.875rem; background: transparent;"
+                    >
+                        @foreach ($this->availableYears as $y)
+                            <option value="{{ $y }}">{{ $y }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
-                <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
-                    <a
-                        href="{{ $exportUrl }}"
-                        target="_blank"
-                        style="display: inline-flex; align-items: center; gap: 0.45rem; background: #10B981; color: #FFFFFF; padding: 0.55rem 1rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 600; text-decoration: none;"
+                <div>
+                    <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem;">Mes</label>
+                    <select
+                        wire:model.live="month"
+                        style="border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     >
-                        Descargar Excel con Logo (.xlsx)
-                    </a>
-
-                    @if ($existingClosing)
-                        <x-filament::badge color="success" size="lg">
-                            Mes Cerrado el {{ $existingClosing->closed_at?->format('d/m/Y H:i') }}
-                        </x-filament::badge>
-                    @else
-                        <x-filament::badge color="warning" size="lg">
-                            Período Preliminar (Abierto)
-                        </x-filament::badge>
-                    @endif
+                        @foreach ($this->monthOptions as $num => $name)
+                            <option value="{{ $num }}">{{ $name }}</option>
+                        @endforeach
+                    </select>
                 </div>
             </div>
         </x-filament::section>
 
-        {{-- Tarjetas KPI Contables y Fiscales --}}
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
-            <x-filament::section>
-                <div style="font-size: 0.78rem; color: #475569; font-weight: 600;">Ventas Netas del Mes</div>
-                <div style="font-size: 1.55rem; font-weight: 700; color: #386DC3; margin-top: 0.25rem;">
-                    Q{{ number_format((float) $summary['net_sales'], 2) }}
-                </div>
-                <div style="font-size: 0.76rem; opacity: 0.8; margin-top: 0.35rem;">
-                    Brutas: Q{{ number_format((float) $summary['gross_sales'], 2) }} |
-                    Anuladas: Q{{ number_format((float) $summary['voided_sales'], 2) }}
-                </div>
-            </x-filament::section>
+        {{-- Un bloque totalmente independiente por cada sede --}}
+        @foreach ($this->summariesByBranch as $block)
+            @php
+                $branch = $block['branch'];
+                $summary = $block['summary'];
+                $sales = $block['sales'];
+                $existingClosing = $summary['existing_closing'];
+                $exportUrl = route('accounting.monthly.excel', [
+                    'year' => $this->year,
+                    'month' => $this->month,
+                    'branch_id' => $branch->id,
+                ]);
+            @endphp
 
             <x-filament::section>
-                <div style="font-size: 0.78rem; color: #475569; font-weight: 600;">Desglose Fiscal FEL (IVA 12%)</div>
-                <div style="font-size: 1.55rem; font-weight: 700; color: #0F172A; margin-top: 0.25rem;">
-                    Q{{ number_format((float) $summary['iva_amount'], 2) }}
-                </div>
-                <div style="font-size: 0.76rem; opacity: 0.8; margin-top: 0.35rem;">
-                    Base sin IVA: Q{{ number_format((float) $summary['taxable_base'], 2) }} |
-                    Certificadas: {{ $summary['fel_certified_count'] }}
-                </div>
-            </x-filament::section>
+                <x-slot name="heading">
+                    Corte Mensual — {{ $branch->name }} ({{ $branch->code }}) · {{ $summary['month_name'] }} {{ $this->year }}
+                </x-slot>
 
-            <x-filament::section>
-                <div style="font-size: 0.78rem; color: #475569; font-weight: 600;">Conciliación por Método de Pago</div>
-                <div style="display: flex; flex-direction: column; gap: 0.2rem; margin-top: 0.3rem; font-size: 0.84rem;">
-                    <div style="display: flex; justify-content: space-between;">
-                        <span>Efectivo Neto:</span>
-                        <strong>Q{{ number_format((float) $summary['cash_sales'], 2) }}</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between;">
-                        <span>Tarjeta POS:</span>
-                        <strong>Q{{ number_format((float) $summary['card_sales'], 2) }}</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between;">
-                        <span>Transferencia:</span>
-                        <strong>Q{{ number_format((float) $summary['transfer_sales'], 2) }}</strong>
-                    </div>
-                </div>
-            </x-filament::section>
-
-            <x-filament::section>
-                <div style="font-size: 0.78rem; color: #475569; font-weight: 600;">Auditoría de Cajas del Mes</div>
-                <div style="font-size: 1.55rem; font-weight: 700; color: {{ $summary['cash_difference_total'] < 0 ? '#EF4444' : '#10B981' }}; margin-top: 0.25rem;">
-                    {{ $summary['cash_difference_total'] >= 0 ? '+' : '' }}Q{{ number_format((float) $summary['cash_difference_total'], 2) }}
-                </div>
-                <div style="font-size: 0.76rem; opacity: 0.8; margin-top: 0.35rem;">
-                    Cerrados: {{ $summary['cash_sessions_count'] }} | Abiertos: {{ $summary['open_sessions_count'] }} |
-                    Retiros: Q{{ number_format((float) $summary['cash_retiros'], 2) }}
-                </div>
-            </x-filament::section>
-        </div>
-
-        {{-- Acción formal de Cierre de Mes --}}
-        <x-filament::section>
-            <x-slot name="heading">
-                Cierre Formal del Mes Contable ({{ $summary['month_name'] }} {{ $this->year }})
-            </x-slot>
-
-            @if ($existingClosing)
-                <div style="display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.88rem;">
-                    <div>
-                        Este período quedó oficialmente cerrado el
-                        <strong>{{ $existingClosing->closed_at?->format('d/m/Y H:i') }}</strong>
-                        por <strong>{{ $existingClosing->closedBy?->name ?? 'Usuario' }}</strong>.
-                    </div>
-                    @if ($existingClosing->notes)
-                        <div style="opacity: 0.85;">
-                            <strong>Notas del cierre:</strong> {{ $existingClosing->notes }}
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                            @if ($existingClosing)
+                                <x-filament::badge color="success" size="lg">
+                                    Sede cerrada el {{ $existingClosing->closed_at?->format('d/m/Y H:i') }}
+                                </x-filament::badge>
+                            @else
+                                <x-filament::badge color="warning" size="lg">
+                                    Período preliminar (abierto)
+                                </x-filament::badge>
+                            @endif
+                            <x-filament::badge color="info">
+                                {{ $summary['orders_count'] }} venta(s) completada(s)
+                            </x-filament::badge>
                         </div>
-                    @endif
-                </div>
-            @else
-                <div style="display: flex; flex-direction: column; gap: 0.85rem;">
-                    @if ($summary['open_sessions_count'] > 0)
-                        <div style="padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid #F59E0B; background: rgba(245, 158, 11, 0.1); font-size: 0.85rem;">
-                            Hay <strong>{{ $summary['open_sessions_count'] }}</strong> turno(s) de caja aún abierto(s) en este período. Ciérralos primero desde "Turnos / Arqueo de Caja" para consolidar saldos exactos.
-                        </div>
-                    @endif
 
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
-                        <input
-                            type="text"
-                            wire:model="closingNotes"
-                            placeholder="Observaciones para el contador (ej. Depósitos bancarios conciliados)"
-                            style="flex: 1; min-width: 260px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
-                        />
-                        <x-filament::button
-                            wire:click="closeSelectedMonth"
-                            wire:confirm="¿Confirmas registrar el cierre contable oficial de {{ $summary['month_name'] }} {{ $this->year }}? Los totales quedarán archivados."
-                            color="primary"
-                            :disabled="$summary['open_sessions_count'] > 0"
+                        <a
+                            href="{{ $exportUrl }}"
+                            target="_blank"
+                            style="display: inline-flex; align-items: center; gap: 0.45rem; background: #10B981; color: #FFFFFF; padding: 0.5rem 0.95rem; border-radius: 0.5rem; font-size: 0.84rem; font-weight: 600; text-decoration: none;"
                         >
-                            Cerrar Mes Contable
-                        </x-filament::button>
+                            Descargar Excel {{ str_replace('Sucursal ', '', $branch->name) }} (.xlsx)
+                        </a>
                     </div>
-                </div>
-            @endif
-        </x-filament::section>
 
-        {{-- Historial de Meses Cerrados --}}
+                    {{-- KPIs exclusivos de esta sede --}}
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.75rem;">
+                        <div style="padding: 0.75rem; border-radius: 0.65rem; border: 1px solid rgba(56, 109, 195, 0.25); background: rgba(56, 109, 195, 0.05);">
+                            <div style="font-size: 0.74rem; opacity: 0.8; font-weight: 600;">Ventas Netas</div>
+                            <div style="font-size: 1.35rem; font-weight: 700; color: #386DC3;">Q{{ number_format((float) $summary['net_sales'], 2) }}</div>
+                            <div style="font-size: 0.72rem; opacity: 0.75;">
+                                Descuentos: Q{{ number_format((float) ($summary['discounts_total'] ?? 0), 2) }} ·
+                                Anuladas: Q{{ number_format((float) $summary['voided_sales'], 2) }}
+                            </div>
+                        </div>
+
+                        <div style="padding: 0.75rem; border-radius: 0.65rem; border: 1px solid rgba(148, 163, 184, 0.3);">
+                            <div style="font-size: 0.74rem; opacity: 0.8; font-weight: 600;">Métodos de Pago</div>
+                            <div style="font-size: 0.8rem; margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.15rem;">
+                                <div style="display: flex; justify-content: space-between;"><span>Efectivo:</span><strong>Q{{ number_format((float) $summary['cash_sales'], 2) }}</strong></div>
+                                <div style="display: flex; justify-content: space-between;"><span>Tarjeta:</span><strong>Q{{ number_format((float) $summary['card_sales'], 2) }}</strong></div>
+                                <div style="display: flex; justify-content: space-between;"><span>Transf.:</span><strong>Q{{ number_format((float) $summary['transfer_sales'], 2) }}</strong></div>
+                            </div>
+                        </div>
+
+                        <div style="padding: 0.75rem; border-radius: 0.65rem; border: 1px solid rgba(148, 163, 184, 0.3);">
+                            <div style="font-size: 0.74rem; opacity: 0.8; font-weight: 600;">Arqueos de Caja</div>
+                            <div style="font-size: 1.25rem; font-weight: 700; color: {{ $summary['cash_difference_total'] < 0 ? '#EF4444' : '#10B981' }};">
+                                {{ $summary['cash_difference_total'] >= 0 ? '+' : '' }}Q{{ number_format((float) $summary['cash_difference_total'], 2) }}
+                            </div>
+                            <div style="font-size: 0.72rem; opacity: 0.75;">
+                                Cerrados: {{ $summary['cash_sessions_count'] }} · Abiertos: {{ $summary['open_sessions_count'] }}
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Tabla de ventas de esta sede --}}
+                    <div>
+                        <div style="font-size: 0.84rem; font-weight: 700; margin-bottom: 0.4rem;">
+                            Ventas registradas en {{ $branch->name }} ({{ $sales->count() }})
+                        </div>
+
+                        @if ($sales->isEmpty())
+                            <div style="font-size: 0.82rem; opacity: 0.72;">
+                                Sin ventas registradas en {{ $branch->name }} durante {{ $summary['month_name'] }} {{ $this->year }}.
+                            </div>
+                        @else
+                            <div style="overflow-x: auto; max-height: 320px; overflow-y: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+                                    <thead>
+                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.4); text-align: left;">
+                                            <th style="padding: 0.4rem;">Fecha / Hora</th>
+                                            <th style="padding: 0.4rem;">Empleado</th>
+                                            <th style="padding: 0.4rem;">Comprobante</th>
+                                            <th style="padding: 0.4rem;">Productos</th>
+                                            <th style="padding: 0.4rem; text-align: right;">Desc.</th>
+                                            <th style="padding: 0.4rem; text-align: right;">Total</th>
+                                            <th style="padding: 0.4rem;">Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($sales as $sale)
+                                            @php
+                                                $grouped = [];
+                                                foreach ($sale->items as $it) {
+                                                    $k = ($it->product?->name ?? 'Producto') . ' (' . ($it->presentation?->name ?? 'u.') . ')';
+                                                    $grouped[$k] = ($grouped[$k] ?? 0) + (int) $it->quantity;
+                                                }
+                                            @endphp
+                                            <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.2);">
+                                                <td style="padding: 0.38rem 0.4rem; white-space: nowrap;">{{ $sale->created_at?->format('d/m/Y H:i') }}</td>
+                                                <td style="padding: 0.38rem 0.4rem;">{{ $sale->cashier?->name ?? '-' }}</td>
+                                                <td style="padding: 0.38rem 0.4rem; white-space: nowrap; font-weight: 600;">{{ $sale->order_number }}</td>
+                                                <td style="padding: 0.38rem 0.4rem;">
+                                                    {{ collect($grouped)->map(fn ($q, $l) => "{$q}× {$l}")->implode(', ') }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.4rem; text-align: right; white-space: nowrap;">
+                                                    {{ (float) ($sale->discount_amount ?? 0) > 0 ? '-Q' . number_format((float) $sale->discount_amount, 2) : '-' }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.4rem; text-align: right; font-weight: 600; white-space: nowrap;">Q{{ number_format((float) $sale->total, 2) }}</td>
+                                                <td style="padding: 0.38rem 0.4rem;">{{ ucfirst($sale->order_status) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Cierre formal individual de esta sede --}}
+                    @if ($existingClosing)
+                        <div style="font-size: 0.82rem; opacity: 0.85;">
+                            Cerrado por <strong>{{ $existingClosing->closedBy?->name ?? 'Usuario' }}</strong>
+                            el {{ $existingClosing->closed_at?->format('d/m/Y H:i') }}.
+                            @if ($existingClosing->notes)
+                                Notas: {{ $existingClosing->notes }}
+                            @endif
+                        </div>
+                    @else
+                        @if ($summary['open_sessions_count'] > 0)
+                            <div style="padding: 0.55rem 0.8rem; border-radius: 0.5rem; border: 1px solid #F59E0B; background: rgba(245, 158, 11, 0.1); font-size: 0.8rem;">
+                                Hay <strong>{{ $summary['open_sessions_count'] }}</strong> turno(s) de caja abierto(s) en {{ $branch->name }}. Ciérralos primero para poder cerrar el mes de esta sede.
+                            </div>
+                        @endif
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
+                            <input
+                                type="text"
+                                wire:model="closingNotesByBranch.{{ $branch->id }}"
+                                placeholder="Observaciones del cierre para {{ $branch->name }} (opcional)"
+                                style="flex: 1; min-width: 240px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.7rem; font-size: 0.84rem; background: transparent;"
+                            />
+                            <x-filament::button
+                                wire:click="closeBranchMonth({{ $branch->id }})"
+                                wire:confirm="¿Confirmas cerrar el mes de {{ $summary['month_name'] }} {{ $this->year }} para {{ $branch->name }}?"
+                                color="primary"
+                                size="sm"
+                                :disabled="$summary['open_sessions_count'] > 0"
+                            >
+                                Cerrar mes de {{ str_replace('Sucursal ', '', $branch->name) }}
+                            </x-filament::button>
+                        </div>
+                    @endif
+                </div>
+            </x-filament::section>
+        @endforeach
+
+        {{-- Resumen consolidado opcional (solo lectura) --}}
+        @if ($this->consolidatedSummary)
+            @php
+                $cons = $this->consolidatedSummary;
+                $consUrl = route('accounting.monthly.excel', ['year' => $this->year, 'month' => $this->month]);
+            @endphp
+            <details style="border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 0.75rem; padding: 0.85rem 1rem;">
+                <summary style="cursor: pointer; font-weight: 700; font-size: 0.9rem;">
+                    Ver resumen consolidado (ambas sedes — solo lectura)
+                </summary>
+                <div style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; font-size: 0.85rem;">
+                    <div>
+                        Ventas netas globales: <strong>Q{{ number_format((float) $cons['net_sales'], 2) }}</strong> ·
+                        Descuentos: <strong>Q{{ number_format((float) ($cons['discounts_total'] ?? 0), 2) }}</strong> ·
+                        Efectivo: <strong>Q{{ number_format((float) $cons['cash_sales'], 2) }}</strong> ·
+                        Tarjeta: <strong>Q{{ number_format((float) $cons['card_sales'], 2) }}</strong> ·
+                        Transf.: <strong>Q{{ number_format((float) $cons['transfer_sales'], 2) }}</strong>
+                    </div>
+                    <a href="{{ $consUrl }}" target="_blank" style="color: #386DC3; font-weight: 600; text-decoration: none;">
+                        Descargar Excel consolidado (.xlsx)
+                    </a>
+                </div>
+            </details>
+        @endif
+
+        {{-- Historial de cierres --}}
         <x-filament::section>
             <x-slot name="heading">
                 Historial de Cierres Mensuales Registrados
             </x-slot>
 
             @if ($this->closingHistory->isEmpty())
-                <div style="font-size: 0.88rem; opacity: 0.75;">
-                    Aún no se ha ejecutado ningún cierre mensual oficial. Cuando cierres el mes aparecerá archivado aquí junto con su enlace directo a Excel.
+                <div style="font-size: 0.85rem; opacity: 0.75;">
+                    Aún no se ha ejecutado ningún cierre mensual oficial.
                 </div>
             @else
                 <div style="overflow-x: auto;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.83rem;">
                         <thead>
                             <tr style="border-bottom: 1px solid #CBD5E1; text-align: left;">
-                                <th style="padding: 0.5rem 0.4rem;">Período</th>
-                                <th style="padding: 0.5rem 0.4rem;">Alcance / Sucursal</th>
-                                <th style="padding: 0.5rem 0.4rem; text-align: right;">Ventas Netas</th>
-                                <th style="padding: 0.5rem 0.4rem; text-align: right;">IVA (12%)</th>
-                                <th style="padding: 0.5rem 0.4rem; text-align: right;">Dif. Arqueos</th>
-                                <th style="padding: 0.5rem 0.4rem;">Cerrado por</th>
-                                <th style="padding: 0.5rem 0.4rem; text-align: right;">Excel</th>
+                                <th style="padding: 0.45rem;">Período</th>
+                                <th style="padding: 0.45rem;">Sede</th>
+                                <th style="padding: 0.45rem; text-align: right;">Ventas Netas</th>
+                                <th style="padding: 0.45rem; text-align: right;">Dif. Arqueos</th>
+                                <th style="padding: 0.45rem;">Cerrado por</th>
+                                <th style="padding: 0.45rem; text-align: right;">Excel</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -221,23 +258,18 @@
                                     $mName = $this->monthOptions[$closing->month] ?? $closing->month;
                                 @endphp
                                 <tr style="border-bottom: 1px solid rgba(203, 213, 225, 0.45);">
-                                    <td style="padding: 0.5rem 0.4rem; font-weight: 600;">{{ $mName }} {{ $closing->year }}</td>
-                                    <td style="padding: 0.5rem 0.4rem;">{{ $closing->branch?->name ?? 'Consolidado Global' }}</td>
-                                    <td style="padding: 0.5rem 0.4rem; text-align: right;">Q{{ number_format((float) $closing->net_sales, 2) }}</td>
-                                    <td style="padding: 0.5rem 0.4rem; text-align: right;">Q{{ number_format((float) $closing->iva_amount, 2) }}</td>
-                                    <td style="padding: 0.5rem 0.4rem; text-align: right; color: {{ (float) $closing->cash_difference_total < 0 ? '#EF4444' : '#10B981' }}; font-weight: 600;">
+                                    <td style="padding: 0.45rem; font-weight: 600;">{{ $mName }} {{ $closing->year }}</td>
+                                    <td style="padding: 0.45rem;">{{ $closing->branch?->name ?? 'Consolidado Global' }}</td>
+                                    <td style="padding: 0.45rem; text-align: right;">Q{{ number_format((float) $closing->net_sales, 2) }}</td>
+                                    <td style="padding: 0.45rem; text-align: right; color: {{ (float) $closing->cash_difference_total < 0 ? '#EF4444' : '#10B981' }}; font-weight: 600;">
                                         Q{{ number_format((float) $closing->cash_difference_total, 2) }}
                                     </td>
-                                    <td style="padding: 0.5rem 0.4rem;">
+                                    <td style="padding: 0.45rem;">
                                         {{ $closing->closedBy?->name ?? '-' }}
                                         <span style="opacity: 0.7; font-size: 0.75rem;">({{ $closing->closed_at?->format('d/m/Y H:i') }})</span>
                                     </td>
-                                    <td style="padding: 0.5rem 0.4rem; text-align: right;">
-                                        <a
-                                            href="{{ $rowExcelUrl }}"
-                                            target="_blank"
-                                            style="color: #386DC3; font-weight: 600; text-decoration: none;"
-                                        >
+                                    <td style="padding: 0.45rem; text-align: right;">
+                                        <a href="{{ $rowExcelUrl }}" target="_blank" style="color: #386DC3; font-weight: 600; text-decoration: none;">
                                             Descargar .xlsx
                                         </a>
                                     </td>

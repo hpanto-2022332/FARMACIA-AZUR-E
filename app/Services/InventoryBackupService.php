@@ -119,6 +119,7 @@ class InventoryBackupService
         $computedLabel = $label ?: match ($type) {
             'pre_import' => 'Respaldo automático previo a importación (' . ($branch?->name ?? 'Global') . ')',
             'pre_restore' => 'Respaldo automático de seguridad previo a restauración',
+            'pre_purge' => 'Respaldo automático previo a limpieza de inventario (' . ($branch?->name ?? 'Global') . ')',
             default => 'Respaldo manual (' . ($branch?->name ?? 'Global') . ')',
         };
 

@@ -15,7 +15,7 @@ class ManageInventoryBatches extends ManageRecords
     {
         return [
             CreateAction::make()
-                ->label('Registrar nuevo lote')
+                ->label('Ingresar existencias (nuevo lote)')
                 ->using(fn (array $data) => app(InventoryService::class)->registerBatchEntry(
                     $data,
                     (int) auth()->id()

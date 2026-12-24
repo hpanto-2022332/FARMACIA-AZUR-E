@@ -1,5 +1,15 @@
 <x-filament-panels::page>
     <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+        @if (! $this->importEnabled)
+            <x-filament::section>
+                <div style="font-size: 0.88rem; line-height: 1.5;">
+                    <strong>El inventario ahora se ingresa manualmente.</strong>
+                    Agrega cada medicamento desde <em>Medicamentos y Productos</em> (con su stock inicial) o usa el botón
+                    <em>Ingresar existencias</em> en la fila de cada producto. La carga desde Google Sheets / Excel está desactivada.
+                    En esta pantalla puedes crear respaldos y, solo el Super Admin, limpiar el inventario cargado anteriormente.
+                </div>
+            </x-filament::section>
+        @else
         {{-- Paso 1: Sucursal independiente y Google Sheets / Excel --}}
         <x-filament::section>
             <x-slot name="heading">
@@ -251,6 +261,7 @@
                 @endif
             </x-filament::section>
         @endif
+        @endif
 
         {{-- Sección 4: Respaldos (Backups) automáticos y manuales --}}
         <x-filament::section>
@@ -301,7 +312,7 @@
                                     <td style="padding: 0.45rem; white-space: nowrap;">{{ $bkp->created_at?->format('d/m/Y H:i') }}</td>
                                     <td style="padding: 0.45rem;">{{ $bkp->branch?->name ?? 'Global (Ambas)' }}</td>
                                     <td style="padding: 0.45rem;">
-                                        <x-filament::badge :color="$bkp->type === 'manual' ? 'info' : ($bkp->type === 'pre_restore' ? 'warning' : 'success')">
+                                        <x-filament::badge :color="$bkp->type === 'manual' ? 'info' : (in_array($bkp->type, ['pre_restore', 'pre_purge'], true) ? 'warning' : 'success')">
                                             {{ strtoupper($bkp->type) }}
                                         </x-filament::badge>
                                     </td>
@@ -339,5 +350,65 @@
                 </div>
             @endif
         </x-filament::section>
+
+        @if ($this->isSuperAdmin)
+            <x-filament::section>
+                <x-slot name="heading">
+                    5. Limpiar inventario cargado (solo Super Admin)
+                </x-slot>
+
+                <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+                    <div style="padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #EF4444; background: rgba(239, 68, 68, 0.08); font-size: 0.82rem; line-height: 1.5;">
+                        <strong>Atención:</strong> elimina los medicamentos, lotes y existencias que se cargaron desde Google Sheets / Excel.
+                        Se conservan los productos y lotes que ya tienen ventas, devoluciones o traslados. Antes de borrar se guarda un
+                        respaldo automático que puedes restaurar en la tabla de arriba.
+                    </div>
+
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end;">
+                        <div style="min-width: 240px;">
+                            <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">Sucursal a limpiar</label>
+                            <select
+                                wire:model="purgeBranch"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.7rem; font-size: 0.85rem; background: transparent;"
+                            >
+                                <option value="all">Ambas sucursales</option>
+                                @foreach ($this->branches as $branch)
+                                    <option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div style="min-width: 240px; flex: 1;">
+                            <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">Escribe ELIMINAR para confirmar</label>
+                            <input
+                                type="text"
+                                wire:model="purgeConfirmation"
+                                placeholder="ELIMINAR"
+                                style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.7rem; font-size: 0.85rem; background: transparent;"
+                            />
+                        </div>
+                        <x-filament::button
+                            wire:click="purgeInventory"
+                            wire:loading.attr="disabled"
+                            wire:confirm="¿Seguro? Se eliminará el inventario cargado de la sucursal elegida (se guarda un respaldo antes)."
+                            color="danger"
+                        >
+                            Limpiar inventario
+                        </x-filament::button>
+                    </div>
+
+                    @if ($purgeResult)
+                        <div style="font-size: 0.82rem; line-height: 1.6;">
+                            <strong>Resultado:</strong>
+                            Productos eliminados: {{ $purgeResult['products_deleted'] }} ·
+                            Lotes eliminados: {{ $purgeResult['batches_deleted'] }} ·
+                            Casas farmacéuticas eliminadas: {{ $purgeResult['laboratories_deleted'] }} ·
+                            Categorías eliminadas: {{ $purgeResult['categories_deleted'] }} ·
+                            Conservados por tener ventas: {{ $purgeResult['products_kept_with_sales'] }} ·
+                            Respaldo #{{ $purgeResult['backup_id'] }}
+                        </div>
+                    @endif
+                </div>
+            </x-filament::section>
+        @endif
     </div>
 </x-filament-panels::page>
