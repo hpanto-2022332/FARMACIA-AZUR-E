@@ -7,7 +7,7 @@
     <style>
         @page {
             size: letter;
-            margin: 10mm 13mm 11mm 13mm;
+            margin: 8.5mm 12mm 9.5mm 12mm;
         }
         * { box-sizing: border-box; }
         body {
@@ -15,8 +15,8 @@
             padding: 0;
             font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
             color: #1E293B;
-            font-size: 9pt;
-            line-height: 1.42;
+            font-size: 8.6pt;
+            line-height: 1.38;
             background: #FFFFFF;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -109,8 +109,8 @@
         .extra-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 7px;
-            margin-bottom: 8px;
+            gap: 6px;
+            margin-bottom: 7px;
             break-inside: avoid;
         }
         .extra-card {
@@ -118,9 +118,9 @@
             border: 1px solid #E2E8F0;
             border-top: 2.5px solid #386DC3;
             border-radius: 5px;
-            padding: 6px 8px;
-            font-size: 8pt;
-            line-height: 1.35;
+            padding: 5px 7px;
+            font-size: 7.7pt;
+            line-height: 1.32;
         }
         .extra-card strong.card-title { display: block; color: #0F172A; margin-bottom: 1px; font-size: 8.2pt; }
         table.budget-table {
@@ -238,17 +238,17 @@
     </li>
     <li>
         <strong>Punto de Venta (POS), Descuentos Autorizados e Historial por Empleada:</strong>
-        Aislamiento estricto por sede (Sumpango solo ve Sumpango; Guatemala solo ve Guatemala), lector USB de código de barras, descuentos autorizados con reglas visibles, pagos mixtos, descuento FEFO y <strong>arqueo ciego de caja</strong>. Historial detallado de ventas y hora exacta por empleada/turno; el Registro Interno de Ventas es exclusivo del <strong>Super Administrador</strong>.
+        Aislamiento estricto por sede validado en servidor, lector USB, <strong>atajos rápidos (<code>F2</code>/<code>F4</code>/<code>F9</code>)</strong>, descuentos con reglas visibles, pagos mixtos, FEFO anti-deadlock y <strong>arqueo ciego</strong>. Historial por empleada y hora exacta centralizado en <strong>Registro Interno de Ventas</strong> y Turnos, exclusivo del <strong>Super Administrador</strong>.
         <span class="tag-active">Entregado</span>
     </li>
     <li>
         <strong>Cierres Mensuales por Sede y Exportaciones Excel (<code>.xlsx</code>) con Logotipo:</strong>
-        <strong>Corte Z</strong> por turno (ticket térmico 80 mm + Excel) y <strong>Cierre Mensual independiente por sede</strong> con tabla de ventas separada y <strong>Top 5 más vendidos del mes</strong>. Exportador filtrable a Excel con todos los parámetros (<em>Todo</em>, <em>En existencia</em>, <em>Stock bajo</em>, <em>Agotados</em>, <em>Por vencer</em>, <em>Registro de bodega</em>, <em>Lo vendido</em>, <em>Sugerencia de compra</em> y <em>Registro total</em>).
+        <strong>Corte Z</strong> por turno (ticket 80 mm + Excel) y <strong>Cierre Mensual independiente por sede</strong> con <strong>Top 5 más vendidos</strong>, protección contra cierres duplicados y <strong>bloqueo de meses cerrados</strong>. Exportador filtrable (<em>Todo</em>, <em>En existencia</em>, <em>Stock bajo / 0 / vencidos</em>, <em>Agotados</em>, <em>Por vencer</em>, <em>Bodega</em>, <em>Lo vendido</em>, <em>Sugerencia de compra</em> y <em>Total</em>).
         <span class="tag-active">Entregado</span>
     </li>
     <li>
-        <strong>Analítica Semanal/Mensual y Control de Roles:</strong>
-        9 cuentas iniciales (1 Super Admin, 2 Supervisoras multi-sucursal y 6 Empleadas — 3 por sede), edición propia de nombre/contraseña y restablecimiento en 1 clic por el Super Admin. Gráficas interactivas semanales/mensuales, Top 10 más vendidos y productos de menor rotación (capital inmovilizado).
+        <strong>Analítica Semanal/Mensual, Acceso Flexible y Roles:</strong>
+        9 cuentas iniciales (1 Super Admin, 2 Supervisoras y 6 Empleadas). Acceso con <strong>nombre de usuario o correo</strong>, restablecimiento en 1 clic por Super Admin y provisión segura en Railway por variables de entorno (<code>INITIAL_ADMIN_PASSWORD</code>). Gráficas semanales/mensuales, KPI <strong>Ventas de Hoy</strong> en Dashboard, Top 10 y menor rotación.
         <span class="tag-active">Entregado</span>
     </li>
     <li>
@@ -288,11 +288,19 @@
     </div>
     <div class="extra-card">
         <strong class="card-title">Seguridad HTTPS / HSTS / CSP <span class="tag-extra">Extra</span></strong>
-        Redirección HTTPS forzada en producción, HSTS, cookies seguras, encabezados CSP/X-Frame/nosniff y ocultación de versiones.
+        Redirección HTTPS forzada en producción, HSTS, cookies seguras, CSP/X-Frame/nosniff y credenciales iniciales por variables de entorno.
     </div>
     <div class="extra-card">
-        <strong class="card-title">Optimización Integral + Identidad Brand Book <span class="tag-extra">Extra</span></strong>
-        6 índices MySQL, caché en memoria, fin de polling 5s, Gzip en Apache y diseño glassmorphism sobrio con efecto espejo en Inicio/Dashboard.
+        <strong class="card-title">Auditoría de Seguridad e Integridad Contable <span class="tag-extra">Extra</span></strong>
+        Validación de sede en servidor, autorización <em>fail-closed</em>, bloqueo de turno en POS (<code>lockForUpdate</code>), folios seguros y resguardo FEL CF (&gt; Q2,500).
+    </div>
+    <div class="extra-card">
+        <strong class="card-title">Optimización N+1, CSS Cacheable e Identidad <span class="tag-extra">Extra</span></strong>
+        6 índices MySQL, fin de N+1 en alertas, <code>azur-brand.css</code> cacheable, Gzip en Apache y glassmorphism sobrio con espejo en Inicio/Dashboard.
+    </div>
+    <div class="extra-card">
+        <strong class="card-title">Pruebas Automatizadas + CI (GitHub Actions) <span class="tag-extra">Extra</span></strong>
+        10 pruebas (25 assertions) sobre MySQL real blindadas para no tocar nunca producción ni BD local (<code>.github/workflows/ci.yml</code>).
     </div>
 </div>
 </div>

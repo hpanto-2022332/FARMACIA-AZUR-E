@@ -19,9 +19,9 @@
 | 7 | **Casas Farmacéuticas desplegables** | Al hacer clic en el número de medicamentos o en *"Ver medicamentos"* de una Casa Farmacéutica se despliega el listado completo con existencias por sucursal. |
 | 8 | **Foto del medicamento** | Carga de foto opcional en Productos, miniatura en la tabla de inventario y vista previa al buscar en Caja (POS). |
 | 9 | **Ubicación física en estantería** | Campo único `Estantería / Ubicación` visible tanto en el catálogo como al vender en Caja (POS) y en los reportes Excel. |
-| 10 | **Historial por empleada y por turno** | Desde *Usuarios y Roles* y *Turnos / Arqueo de Caja* el Super Admin puede consultar cada venta realizada por empleado/turno con productos y hora exacta. |
+| 10 | **Historial por empleada y por turno** | Centralizado en **Registro Interno de Ventas** (filtro y resumen por empleada con productos y hora exacta) y en **Turnos / Arqueo de Caja**, reservado exclusivamente al Super Admin. |
 | 11 | **Descuentos autorizados con reglas** | El Super Admin crea descuentos (porcentaje o monto fijo) con sus instrucciones/condiciones; las empleadas ven la regla y lo aplican en Caja cuando corresponde. |
-| 12 | **Usuarios, roles y cambio de contraseña sin correo** | 9 cuentas creadas (1 Super Admin, 2 Supervisoras multi-sucursal, 6 Empleadas). Cada usuario edita su nombre/contraseña y el Super Admin restablece contraseñas olvidadas en 1 clic. |
+| 12 | **Usuarios, roles y acceso flexible (usuario o correo)** | 9 cuentas iniciales (1 Super Admin, 2 Supervisoras multi-sucursal, 6 Empleadas). Inicio de sesión con **nombre de usuario (`username`) o correo electrónico** con normalización única automática, edición propia, restablecimiento en 1 clic por el Super Admin y siembra inicial segura por variables de entorno en producción (`INITIAL_ADMIN_PASSWORD`, `INITIAL_STAFF_PASSWORD`) sin sobrescribir claves rotadas. |
 | 13 | **Privacidad contable e idioma 100% español** | Registro Interno de Ventas, cierres mensuales, analítica y eliminaciones reservados al Super Admin. Toda la interfaz traducida al español de Guatemala. |
 | 14 | **Identidad visual oficial (Brand Book)** | Logos claros/oscuros en vistas, favicon en pestaña del navegador y logotipo PNG en encabezados de reportes Excel. |
 | 15 | **Exportación de inventario a Excel con filtros** | Botón *"Descargar Excel"* en **Productos** y **Bodega** con logotipo AZUR-E, todos los parámetros y filtros por *Todo*, *En existencia*, *Stock bajo*, *Agotados*, *Por vencer*, *Bodega*, *Lo vendido* y *Total*. |
@@ -34,7 +34,8 @@ Estas funciones **no fueron solicitadas inicialmente**, pero se construyeron par
 
 1. **Analítica Semanal y Mensual con Gráficas Interactivas (Chart.js local)**
    - Vista dedicada *Analítica y Gráficas de Ventas* con comparativos semanales, mensuales y últimos 30 días, navegación `← Anterior / Siguiente →`, **evolución diaria**, **Top 8 más vendidos**, comparativa **Sumpango vs Guatemala / Métodos de pago**, **Top 10 más vendidos**, **menor rotación / sin venta**, **Casas Farmacéuticas líderes** y **rendimiento por empleada** (ticket promedio incluido).
-   - Gráfica compacta de **últimos 7 días** integrada en el Dashboard (exclusiva del Super Admin).
+   - Gráfica compacta de **últimos 7 días** integrada en el Dashboard (exclusiva del Super Admin) y gráficas responsive sin desbordamiento vertical.
+   - KPI de Dashboard optimizado sin duplicidad: **Ventas de Hoy (Q)** (Super Admin) / **Productos Agotados** (personal operativo), ocultando automáticamente la tabla de alertas cuando no hay pendientes.
    - **Top 5 más vendidos del mes** incluido automáticamente dentro de cada cierre mensual por sede.
 2. **Sugerencia Automática de Compra (Reorden Inteligente) + Excel**
    - Calcula la velocidad de venta de los últimos 30 días frente al stock actual y los días de cobertura configurables (ej. 14 días), estima la inversión en Quetzales y permite descargar la orden sugerida agrupada por Casa Farmacéutica en `.xlsx`.
@@ -52,11 +53,20 @@ Estas funciones **no fueron solicitadas inicialmente**, pero se construyeron par
    - Oculta automáticamente campos de blísters/cajas cuando el producto es suero, jarabe, crema, ampolla o similar, autogenera SKU/slug y guía la creación paso a paso.
 9. **Endurecimiento de Seguridad en Producción**
    - Redirección **HTTPS forzada** (respetando el healthcheck `/up` de Railway), **HSTS**, cookies `Secure` / `HttpOnly` / `SameSite=Lax`, encabezados **CSP**, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `COOP` y ocultación de versiones Apache/PHP.
-10. **Optimización Integral de Rendimiento**
+10. **Optimización Integral de Rendimiento y Depuración Segura**
     - **6 índices compuestos MySQL** nuevos, caché en memoria por petición, eliminación del polling automático cada 5s en Dashboard, `debounce` en búsqueda/cobros de Caja, compresión **Gzip** y caché de estáticos en Apache, y optimización de caché de rutas/vistas Laravel/Filament.
+    - Depuración segura de inventario por sucursal con respaldo automático previo y opción explícita de reinicio de pruebas (sin dejar sedes bloqueadas con lotes protegidos).
     - Corrección crítica de compatibilidad de caché en **Laravel 13** (`serializable_classes => false`) en la portada `/`.
 11. **Rediseño Ejecutivo del Portal e Interfaz Glassmorphism**
     - Portal principal limpio en 2 columnas con glassmorphism sobrio ("menos IA") y efecto espejo interactivo en **Inicio y Dashboard**; el resto de vistas mantiene cristal esmerilado y neumorphism limpio para máxima legibilidad y velocidad.
+12. **Auditoría Técnica de Seguridad e Integridad Contable**
+    - Validación estricta de sucursal en servidor (POS, turnos y ventas), autorización *fail-closed* por roles, bloqueo transaccional obligatorio de turno abierto en POS (`lockForUpdate`), descuento FEFO anti-deadlock con reintentos automáticos y folios de venta resistentes a colisiones concurrentes.
+    - Bloqueo de anulación en meses contables cerrados, restricción única en MySQL contra cierres mensuales duplicados, alertas de stock bajo que también detectan existencias en `0` o lotes vencidos, y resguardo fiscal FEL CF (`> Q2,500`) en reintentos y anulaciones.
+13. **Atajos Rápidos en Caja (POS) y CSS Corporativo Cacheable**
+    - Teclas rápidas de mostrador en POS: `F2` (buscador/escáner), `F4` (cobrar) y `F9` (confirmar venta).
+    - Eliminación de consultas **N+1** en la tabla de alertas del Dashboard y extracción de estilos a `public/css/azur-brand.css` servido con caché HTTP del navegador.
+14. **Suite de Pruebas Automatizadas + CI (GitHub Actions)**
+    - **10 pruebas automatizadas** (**25 assertions**) sobre MySQL real cubriendo aislamiento de sedes, POS, bloqueos transaccionales, cierres contables y alertas, ejecutadas automáticamente en cada push/PR mediante `.github/workflows/ci.yml` y blindadas para no tocar nunca la base productiva ni la base local (`phpunit.xml` + `TestCase.php`).
 
 ---
 

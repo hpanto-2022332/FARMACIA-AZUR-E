@@ -16,20 +16,21 @@
 * **Inventario Independiente por Sucursal, Empaque Parametrizable y Fotos:**
   * Ingreso manual ágil por **cajas, blísters o unidades**, con cálculo automático según la forma farmacéutica (oculta blísters en sueros/jarabes/cremas para evitar errores de captura).
   * **Alertas de stock bajo parametrizables** por caja, blíster o unidad, **foto del medicamento** visible en inventario y en Caja (POS), **ubicación física en estantería**, uso terapéutico (*¿Para qué sirve?*), dosis recomendada y SKU/slug autogenerados.
-  * Catálogo desplegable de **Casas Farmacéuticas** (muestra el listado de productos asociados con un clic) y respaldo histórico de datos en `storage/app/private/backups`.
+  * Catálogo desplegable de **Casas Farmacéuticas** (muestra el listado de productos asociados con un clic), respaldo histórico JSON y depuración segura por sucursal (con respaldo automático y opción de reinicio de pruebas).
 * **Punto de Venta (POS), Descuentos Autorizados e Historial por Empleada:**
-  * Aislamiento estricto por sucursal: la caja de Sumpango muestra únicamente stock de Sumpango y la de Guatemala únicamente stock de Guatemala.
-  * Lector USB de código de barras, búsqueda por nombre/uso/ubicación, **descuentos autorizados con reglas visibles**, pagos mixtos, descuento automático **FEFO** y **arqueo ciego de caja**.
-  * **Historial detallado por empleada y por turno** (qué producto se vendió y a qué hora exacta). El Registro Interno de Ventas permanece reservado al **Super Administrador**.
+  * Aislamiento estricto por sucursal validado en servidor: la caja de Sumpango muestra únicamente stock de Sumpango y la de Guatemala únicamente stock de Guatemala.
+  * Lector USB de código de barras, **atajos de teclado rápidos (`F2` buscador, `F4` cobrar, `F9` confirmar)**, búsqueda por nombre/uso/ubicación, **descuentos autorizados con reglas visibles**, pagos mixtos, descuento automático **FEFO anti-deadlock** y **arqueo ciego de caja**.
+  * **Historial detallado por empleada y por turno** dentro de **Registro Interno de Ventas** (filtro + resumen por empleada con productos y hora exacta) y **Turnos / Arqueo de Caja**, reservado exclusivamente al **Super Administrador**.
 * **Cierres Mensuales por Sede y Exportaciones Excel (`.xlsx`) con Logotipo:**
-  * **Corte Z** por turno (ticket térmico 80 mm + Excel) y **Cierre Mensual separado por sede** con tabla de ventas independiente y **Top 5 más vendidos del mes**.
-  * **Exportador filtrable de Inventario a Excel (`.xlsx`)** con logotipo AZUR-E S.A. y todos los parámetros: *Todo*, *En existencia*, *Stock bajo*, *Agotados*, *Por vencer*, *Registro de bodega*, *Lo vendido*, *Sugerencia de compra* y *Registro total*.
+  * **Corte Z** por turno (ticket térmico 80 mm + Excel) y **Cierre Mensual separado por sede** con tabla de ventas independiente, **Top 5 más vendidos del mes**, protección única contra cierres duplicados y **bloqueo de anulación en meses cerrados**.
+  * **Exportador filtrable de Inventario a Excel (`.xlsx`)** con logotipo AZUR-E S.A. y todos los parámetros: *Todo*, *En existencia*, *Stock bajo* (incluyendo stock `0` y lotes vencidos), *Agotados*, *Por vencer*, *Registro de bodega*, *Lo vendido*, *Sugerencia de compra* y *Registro total*.
 * **Analítica Semanal/Mensual e Inteligencia Comercial (Exclusivo Super Admin):**
-  * Gráficas interactivas locales (**Chart.js**, sin CDN externo): evolución diaria, Top 8 más vendidos y comparativa por sucursal o método de pago, más gráfica de últimos 7 días en el Dashboard.
+  * Gráficas interactivas locales (**Chart.js**, sin CDN externo, responsive sin desbordamiento): evolución diaria, Top 8 más vendidos y comparativa por sucursal o método de pago, más gráfica de últimos 7 días y KPI **Ventas de Hoy (Q)** en el Dashboard (sin alertas duplicadas).
   * **Top 10 más vendidos** y **lo que menos se vende / sin rotación** con capital inmovilizado al costo.
   * **Sugerencia automática de compra** (reorden inteligente con Excel ordenable por Casa Farmacéutica), **clasificación ABC (80/15/5)**, **alerta de inventario estancado (>N días)** con enlace directo a descuentos y **metas semanales/mensuales por sucursal** con barra de progreso.
-* **Control de Personal, Parametrización y Seguridad Web:**
+* **Control de Personal, Acceso Flexible, Parametrización y Seguridad Web:**
   * **9 cuentas iniciales:** 1 Super Admin (control total + restablecimiento de contraseñas sin SMTP), 2 Supervisoras multi-sucursal (sin acceso a ventas internas ni borrados) y 6 Empleadas (3 por sede, limitadas a su inventario y caja).
+  * **Inicio de sesión por nombre de usuario (`username`) o correo electrónico**, con provisión inicial segura en producción mediante variables de entorno en Railway (`INITIAL_ADMIN_PASSWORD`, `INITIAL_STAFF_PASSWORD`) sin sobrescribir claves rotadas.
   * Vista de **Parametrización y Guías** editable por el Super Admin para cambiar avisos en Caja, valores sugeridos de empaque/alertas, cobertura de compra, días de estancamiento, metas por sede y guías de cada pantalla.
   * **Seguridad de producción:** redirección automática a **HTTPS**, **HSTS**, cookies `Secure` / `HttpOnly` / `SameSite=Lax`, encabezados **CSP**, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` y ocultación de versiones Apache/PHP.
 
@@ -43,8 +44,10 @@ Además de cubrir al 100% los requerimientos solicitados por gerencia y empleada
 * **Gráficas interactivas locales** (Chart.js sin dependencias externas) y **ganancia bruta estimada con % de margen**.
 * **Exportador `.xlsx` multi-hoja con logotipo** y **8 modos de filtrado** (incluyendo orden sugerida de compra).
 * **Panel "Parametrización y Guías"** editable sin tocar código + formulario dinámico anti-errores en Productos.
-* **Optimización de rendimiento:** 6 índices compuestos MySQL, eliminación de polling cada 5s, caché en memoria/DB, debounce en Caja, compresión Gzip y caché de estáticos en Apache.
-* **Seguridad reforzada:** HTTPS forzado, HSTS, CSP compatible, cookies seguras y control estricto de permisos por rol.
+* **Auditoría técnica de seguridad e integridad transaccional:** validación de sede en servidor, autorización *fail-closed*, bloqueo obligatorio de turno abierto en POS (`lockForUpdate`), FEFO anti-deadlock, folios de venta resistentes a colisiones, bloqueo de meses cerrados y resguardo fiscal FEL CF (`> Q2,500`).
+* **Eliminación de N+1 + CSS corporativo cacheable:** alertas de Dashboard sin consultas N+1, hoja `public/css/azur-brand.css` con caché HTTP, 6 índices compuestos MySQL, fin de polling cada 5s, debounce en Caja, compresión Gzip y caché de estáticos en Apache.
+* **Pruebas automatizadas + CI en GitHub Actions:** `10` pruebas (`25` assertions) sobre MySQL real blindadas para no afectar nunca producción ni BD local (`.github/workflows/ci.yml`).
+* **Seguridad reforzada:** HTTPS forzado, HSTS, CSP compatible, cookies seguras, provisión de credenciales por variables de entorno en Railway y control estricto de permisos por rol.
 * **Diseño oficial AZUR-E (Brand Book):** Glassmorphism + Neumorphism suave y efecto espejo limitado al portal de Inicio y Dashboard.
 
 ---
