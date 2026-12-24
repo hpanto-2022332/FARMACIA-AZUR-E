@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\MonthlyClosing;
 use App\Models\Order;
 use App\Services\AccountingClosingService;
+use App\Services\SalesAnalyticsService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -86,14 +87,15 @@ class MonthlyAccountingPage extends Page
     }
 
     /**
-     * Resumen contable y tabla de ventas separados por cada sede.
+     * Resumen contable, Top 5 más vendidos y tabla de ventas separados por cada sede.
      *
-     * @return array<int, array{branch: Branch, summary: array<string, mixed>, sales: Collection<int, Order>}>
+     * @return array<int, array{branch: Branch, summary: array<string, mixed>, sales: Collection<int, Order>, top_products: Collection<int, array<string, int|float|string|null>>}>
      */
     #[Computed]
     public function summariesByBranch(): array
     {
         $service = app(AccountingClosingService::class);
+        $analytics = app(SalesAnalyticsService::class);
         $blocks = [];
 
         foreach ($this->branches as $branch) {
@@ -107,10 +109,18 @@ class MonthlyAccountingPage extends Page
                 ->limit(100)
                 ->get();
 
+            $topProducts = $analytics->topSellingProducts(
+                $summary['period_start'],
+                $summary['period_end'],
+                (int) $branch->id,
+                5
+            );
+
             $blocks[] = [
                 'branch' => $branch,
                 'summary' => $summary,
                 'sales' => $sales,
+                'top_products' => $topProducts,
             ];
         }
 

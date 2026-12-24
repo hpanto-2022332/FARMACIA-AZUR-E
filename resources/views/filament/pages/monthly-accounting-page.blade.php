@@ -39,6 +39,7 @@
                 $branch = $block['branch'];
                 $summary = $block['summary'];
                 $sales = $block['sales'];
+                $topProducts = $block['top_products'] ?? collect();
                 $existingClosing = $summary['existing_closing'];
                 $exportUrl = route('accounting.monthly.excel', [
                     'year' => $this->year,
@@ -107,6 +108,49 @@
                                 Cerrados: {{ $summary['cash_sessions_count'] }} · Abiertos: {{ $summary['open_sessions_count'] }}
                             </div>
                         </div>
+                    </div>
+
+                    {{-- Top 5 más vendidos del mes en esta sede --}}
+                    <div style="border-radius: 0.65rem; border: 1px solid rgba(56, 109, 195, 0.25); padding: 0.75rem;">
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.45rem;">
+                            <div style="font-size: 0.82rem; font-weight: 700;">
+                                Top 5 más vendidos del mes en {{ $branch->name }}
+                            </div>
+                            <a href="{{ url('/admin/sales-analytics-page') }}" style="font-size: 0.76rem; font-weight: 600; color: #386DC3; text-decoration: none;">
+                                Ver gráficas completas →
+                            </a>
+                        </div>
+
+                        @if ($topProducts->isEmpty())
+                            <div style="font-size: 0.8rem; opacity: 0.72;">
+                                Sin ventas completadas en esta sede durante {{ $summary['month_name'] }} {{ $this->year }}.
+                            </div>
+                        @else
+                            <div style="overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.79rem;">
+                                    <thead>
+                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.35); text-align: left;">
+                                            <th style="padding: 0.35rem;">#</th>
+                                            <th style="padding: 0.35rem;">Medicamento</th>
+                                            <th style="padding: 0.35rem;">Casa</th>
+                                            <th style="padding: 0.35rem; text-align: right;">Unidades</th>
+                                            <th style="padding: 0.35rem; text-align: right;">Total (Q)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($topProducts as $idx => $tp)
+                                            <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.16);">
+                                                <td style="padding: 0.35rem; font-weight: 700;">{{ $idx + 1 }}</td>
+                                                <td style="padding: 0.35rem; font-weight: 600;">{{ $tp['name'] }}</td>
+                                                <td style="padding: 0.35rem;">{{ $tp['laboratory_name'] }}</td>
+                                                <td style="padding: 0.35rem; text-align: right;">{{ number_format((int) $tp['units_sold']) }}</td>
+                                                <td style="padding: 0.35rem; text-align: right; font-weight: 600;">Q{{ number_format((float) $tp['revenue'], 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
                     </div>
 
                     {{-- Tabla de ventas de esta sede --}}

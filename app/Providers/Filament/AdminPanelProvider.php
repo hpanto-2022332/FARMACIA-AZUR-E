@@ -7,6 +7,7 @@ use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\LowStockAlertsTable;
 use App\Filament\Widgets\PharmacyInventoryStatsOverview;
 use App\Filament\Widgets\UserSessionOverviewWidget;
+use App\Filament\Widgets\WeeklySalesOverviewChart;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -69,6 +70,7 @@ class AdminPanelProvider extends PanelProvider
             ->widgets([
                 UserSessionOverviewWidget::class,
                 PharmacyInventoryStatsOverview::class,
+                WeeklySalesOverviewChart::class,
                 LowStockAlertsTable::class,
             ])
             ->renderHook(

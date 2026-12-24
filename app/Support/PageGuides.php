@@ -25,6 +25,7 @@ class PageGuides
             'filament.admin.resources.cash-sessions.index' => 'Turnos y Arqueo de Caja',
             'filament.admin.resources.orders.index' => 'Registro Interno de Ventas',
             'filament.admin.pages.monthly-accounting-page' => 'Cierre Mensual por Sede',
+            'filament.admin.pages.sales-analytics-page' => 'Analítica y Gráficas de Ventas',
             'filament.admin.pages.inventory-excel-import-page' => 'Respaldos y Limpieza de Inventario',
             'filament.admin.resources.branches.index' => 'Sucursales',
             'filament.admin.resources.users.index' => 'Usuarios y Roles',
@@ -147,7 +148,16 @@ class PageGuides
                 'title' => 'Cierre Mensual Contable por Sede',
                 'summary' => 'Muestra las ventas, descuentos, métodos de pago y cierres de caja separados para Sumpango y Ciudad de Guatemala.',
                 'tips' => [
-                    'Cada sede tiene su propia tabla de ventas, su propio botón "Cerrar mes" y su propia descarga de Excel (.xlsx).',
+                    'Cada sede tiene su propia tabla de ventas, su Top 5 del mes, su botón "Cerrar mes" y su descarga de Excel (.xlsx).',
+                ],
+            ],
+            'filament.admin.pages.sales-analytics-page' => [
+                'title' => 'Analítica Semanal y Mensual de Ventas',
+                'summary' => 'Consulta gráficas interactivas de ventas, crecimiento contra el período anterior, ganancia estimada, productos más y menos vendidos y desempeño por empleada.',
+                'tips' => [
+                    'Alterna entre Semanal, Mensual y Últimos 30 días o usa "← Anterior / Siguiente →" para comparar períodos pasados.',
+                    'Revisa "Lo que MENOS se vende / Sin rotación" para detectar capital inmovilizado en estantería y lanzar promociones o descuentos.',
+                    'Usa "Descargar Excel Lo Vendido (.xlsx)" para obtener el reporte exacto del período filtrado.',
                 ],
             ],
             'filament.admin.pages.system-settings-page' => [
