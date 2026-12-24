@@ -3,6 +3,7 @@
 use App\Http\Controllers\CashSessionReportController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InventoryBackupController;
+use App\Http\Controllers\InventoryExportController;
 use App\Http\Controllers\InventoryTemplateExportController;
 use App\Http\Controllers\MonthlyAccountingExportController;
 use App\Http\Controllers\PosReceiptController;
@@ -28,4 +29,7 @@ Route::middleware(['web', 'auth'])->group(function (): void {
 
     Route::get('/admin/inventory/backups/{backup}/download', [InventoryBackupController::class, 'download'])
         ->name('inventory.backups.download');
+
+    Route::get('/admin/inventory/export-excel', [InventoryExportController::class, 'exportExcel'])
+        ->name('inventory.export.excel');
 });

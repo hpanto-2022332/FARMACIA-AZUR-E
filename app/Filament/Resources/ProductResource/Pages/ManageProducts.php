@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ProductResource\Pages;
 
+use App\Filament\Actions\ExportInventoryExcelAction;
 use App\Filament\Resources\ProductResource;
 use App\Models\BranchProduct;
 use App\Models\Product;
@@ -18,6 +19,7 @@ class ManageProducts extends ManageRecords
     protected function getHeaderActions(): array
     {
         return [
+            ExportInventoryExcelAction::make(),
             CreateAction::make()
                 ->label('Nuevo medicamento')
                 ->after(function (Product $record, array $data): void {
