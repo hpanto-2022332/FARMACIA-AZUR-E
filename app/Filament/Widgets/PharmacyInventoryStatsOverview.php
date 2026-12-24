@@ -3,10 +3,10 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Branch;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\StockTransfer;
 use App\Services\SystemSettingsService;
-use App\Support\StockAlerts;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget;
@@ -73,10 +73,45 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
             ->first();
 
         $totalUnits = (int) ($batchMetrics?->total_units ?? 0);
-        $lowStockCount = StockAlerts::lowStockRows($branchId)->count();
         $expiring30 = (int) ($batchMetrics?->expiring_30 ?? 0);
         $expiring60 = (int) ($batchMetrics?->expiring_60 ?? 0);
         $expiring90 = (int) ($batchMetrics?->expiring_90 ?? 0);
+
+        if ($user?->canViewInternalSales() ?? false) {
+            $todaySalesRow = Order::query()
+                ->where('order_status', 'completado')
+                ->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()])
+                ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
+                ->selectRaw('COALESCE(SUM(total), 0) as total_sum, COUNT(*) as orders_count')
+                ->first();
+
+            $todayTotal = (float) ($todaySalesRow->total_sum ?? 0);
+            $todayCount = (int) ($todaySalesRow->orders_count ?? 0);
+
+            $thirdStat = Stat::make('Ventas de Hoy (Q)', 'Q' . number_format($todayTotal, 2))
+                ->description("{$todayCount} venta(s) hoy — {$branchName}")
+                ->icon(Heroicon::OutlinedBanknotes)
+                ->color('success');
+        } else {
+            $outOfStockCount = Product::query()
+                ->where('is_active', true)
+                ->when($branchId !== null, function (Builder $query) use ($branchId): void {
+                    $query->where(function (Builder $sub) use ($branchId): void {
+                        $sub->whereHas('branchProducts', fn (Builder $bp) => $bp->where('branch_id', $branchId))
+                            ->orWhereHas('inventoryBatches', fn (Builder $ib) => $ib->where('branch_id', $branchId));
+                    });
+                })
+                ->whereDoesntHave('inventoryBatches', fn (Builder $ib) => $ib
+                    ->when($branchId !== null, fn (Builder $q) => $q->where('branch_id', $branchId))
+                    ->where('quantity', '>', 0)
+                    ->where('expiration_date', '>=', $today))
+                ->count();
+
+            $thirdStat = Stat::make('Productos Agotados', number_format($outOfStockCount))
+                ->description("Sin existencias vigentes — {$branchName}")
+                ->icon(Heroicon::OutlinedExclamationCircle)
+                ->color($outOfStockCount > 0 ? 'danger' : 'success');
+        }
 
         $stats = [
             Stat::make('Medicamentos Activos', number_format($activeProductsCount))
@@ -89,10 +124,7 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedCube)
                 ->color('info'),
 
-            Stat::make('Productos con Stock Bajo', number_format($lowStockCount))
-                ->description("Igual o debajo de su alerta — {$branchName}")
-                ->icon(Heroicon::OutlinedExclamationTriangle)
-                ->color($lowStockCount > 0 ? 'danger' : 'success'),
+            $thirdStat,
 
             Stat::make("Próximos a Vencer (≤ {$dNotice} días)", number_format($expiring30 + $expiring60 + $expiring90))
                 ->description("{$dCrit}d: {$expiring30} | {$dWarn}d: {$expiring60} | {$dNotice}d: {$expiring90}")

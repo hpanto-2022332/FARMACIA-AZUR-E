@@ -1,14 +1,10 @@
 <x-filament-widgets::widget>
-    <x-filament::section>
-        <x-slot name="heading">
-            Productos por agotarse ({{ $totalCount }})
-        </x-slot>
+    @if ($totalCount > 0)
+        <x-filament::section>
+            <x-slot name="heading">
+                Productos por agotarse ({{ $totalCount }})
+            </x-slot>
 
-        @if ($rows->isEmpty())
-            <div style="font-size: 0.85rem; opacity: 0.8;">
-                No hay medicamentos por debajo de su alerta de stock en esta vista.
-            </div>
-        @else
             <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums;">
                     <thead>
@@ -45,6 +41,6 @@
                     Mostrando los {{ $rows->count() }} más críticos de {{ $totalCount }} productos con stock bajo.
                 </div>
             @endif
-        @endif
-    </x-filament::section>
+        </x-filament::section>
+    @endif
 </x-filament-widgets::widget>
