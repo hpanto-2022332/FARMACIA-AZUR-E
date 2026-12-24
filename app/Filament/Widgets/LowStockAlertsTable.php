@@ -33,17 +33,19 @@ class LowStockAlertsTable extends Widget
         }
 
         $rawRows = StockAlerts::lowStockRows($branchId);
+        $topRows = $rawRows->sortBy('stock_base')->take(25)->values();
+
         $products = Product::query()
-            ->with('presentations')
-            ->whereIn('id', $rawRows->pluck('product_id')->unique())
+            ->with(['presentations', 'branchProducts'])
+            ->whereIn('id', $topRows->pluck('product_id')->unique())
             ->get()
             ->keyBy('id');
         $branches = Branch::query()
-            ->whereIn('id', $rawRows->pluck('branch_id')->unique())
+            ->whereIn('id', $topRows->pluck('branch_id')->unique())
             ->get()
             ->keyBy('id');
 
-        $rows = $rawRows
+        $rows = $topRows
             ->map(function (object $row) use ($products, $branches): ?array {
                 $product = $products->get($row->product_id);
                 $branch = $branches->get($row->branch_id);
@@ -70,8 +72,6 @@ class LowStockAlertsTable extends Widget
                 ];
             })
             ->filter()
-            ->sortBy('stock_base')
-            ->take(25)
             ->values();
 
         return [

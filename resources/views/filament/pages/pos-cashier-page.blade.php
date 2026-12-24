@@ -7,6 +7,9 @@
                 localStorage.setItem('pos_show_help', this.showHelp ? '1' : '0');
             }
         }"
+        @keydown.window.f2.prevent="document.getElementById('pos-barcode-input')?.focus()"
+        @keydown.window.f4.prevent="$wire.setExactCash()"
+        @keydown.window.f9.prevent="if (Object.keys($wire.cart || {}).length > 0) $wire.checkout()"
         style="display: flex; flex-direction: column; gap: 1.25rem;"
     >
         @if ($this->cashierNotice !== '')
@@ -24,6 +27,9 @@
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
                 <div>
                     <div style="font-size: 0.95rem; font-weight: 700;">Control de Sucursal y Gaveta de Caja</div>
+                    <div style="font-size: 0.72rem; opacity: 0.72; margin-top: 0.1rem;">
+                        Atajos rápidos: <strong>F2</strong> Escáner · <strong>F4</strong> Pago exacto · <strong>F9</strong> Cobrar
+                    </div>
                     <div x-show="showHelp" x-transition x-cloak style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
                         Administra la sucursal donde vendes, el fondo inicial del turno, los gastos/ingresos menores de efectivo y el cierre por arqueo ciego al finalizar el día.
                     </div>

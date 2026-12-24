@@ -57,17 +57,15 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
             })
             ->count();
 
-        // Consolidamos existencias totales, stock bajo y vencimientos (30/60/90d) en una sola consulta.
+        // Consolidamos existencias totales y vencimientos (30/60/90d) en una sola consulta.
         $batchMetrics = DB::table('inventory_batches')
-            ->join('products', 'products.id', '=', 'inventory_batches.product_id')
-            ->when($branchId !== null, fn ($q) => $q->where('inventory_batches.branch_id', $branchId))
-            ->where('inventory_batches.quantity', '>', 0)
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+            ->where('quantity', '>', 0)
             ->selectRaw(
-                'COALESCE(SUM(inventory_batches.quantity), 0) as total_units, '
-                . 'SUM(CASE WHEN inventory_batches.quantity <= products.min_stock_alert THEN 1 ELSE 0 END) as low_stock_count, '
-                . 'SUM(CASE WHEN inventory_batches.expiration_date >= ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_30, '
-                . 'SUM(CASE WHEN inventory_batches.expiration_date > ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_60, '
-                . 'SUM(CASE WHEN inventory_batches.expiration_date > ? AND inventory_batches.expiration_date <= ? THEN 1 ELSE 0 END) as expiring_90',
+                'COALESCE(SUM(quantity), 0) as total_units, '
+                . 'SUM(CASE WHEN expiration_date >= ? AND expiration_date <= ? THEN 1 ELSE 0 END) as expiring_30, '
+                . 'SUM(CASE WHEN expiration_date > ? AND expiration_date <= ? THEN 1 ELSE 0 END) as expiring_60, '
+                . 'SUM(CASE WHEN expiration_date > ? AND expiration_date <= ? THEN 1 ELSE 0 END) as expiring_90',
                 [$today, $in30, $in30, $in60, $in60, $in90]
             )
             ->first();

@@ -1,0 +1,523 @@
+﻿/* =====================================================================
+       Farmacia AZUR-E S.A. â€” Sistema Visual Glassmorphism (Brand Book)
+       Paleta oficial: #6258C4 / #6457C3, #386DC3, #349AC8, #03C5CC / #07C7CC
+       ===================================================================== */
+    :root {
+        --azur-indigo: #6258C4;
+        --azur-indigo-deep: #6457C3;
+        --azur-primary: #386DC3;
+        --azur-sky: #349AC8;
+        --azur-cyan: #03C5CC;
+        --azur-cyan-bright: #07C7CC;
+
+        --azur-glass-bg: rgba(255, 255, 255, 0.78);
+        --azur-glass-bg-elevated: rgba(255, 255, 255, 0.92);
+        --azur-glass-bg-surface: rgba(255, 255, 255, 0.90);
+        --azur-glass-bg-sidebar: rgba(255, 255, 255, 0.74);
+        --azur-glass-bg-input: rgba(255, 255, 255, 0.82);
+        --azur-glass-border: rgba(56, 109, 195, 0.14);
+        --azur-glass-border-strong: rgba(52, 154, 200, 0.34);
+        --azur-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+        --azur-glass-shadow: 0 10px 26px -14px rgba(15, 23, 42, 0.14), 0 2px 6px -4px rgba(15, 23, 42, 0.06);
+        --azur-glass-shadow-hover: 0 16px 32px -14px rgba(56, 109, 195, 0.22), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+        --azur-glass-blur: blur(12px) saturate(145%);
+        --azur-mirror-spot: rgba(255, 255, 255, 0.52);
+        --azur-mirror-streak: rgba(255, 255, 255, 0.48);
+
+        --azur-banner-bg: linear-gradient(135deg, rgba(56, 109, 195, 0.11) 0%, rgba(3, 197, 204, 0.10) 100%);
+        --azur-banner-border: rgba(52, 154, 200, 0.42);
+        --azur-banner-text: #0F172A;
+
+        --azur-login-help-bg: rgba(248, 250, 252, 0.62);
+        --azur-login-help-border: rgba(56, 109, 195, 0.28);
+        --azur-login-help-text: #1E293B;
+
+        /* Tokens de Neumorphism suave (relieve dual luz/sombra) */
+        --azur-neu-surface: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(226, 236, 249, 0.88) 100%);
+        --azur-neu-shadow:
+            -4px -4px 10px rgba(255, 255, 255, 0.92),
+            5px 6px 14px rgba(56, 109, 195, 0.16);
+        --azur-neu-shadow-hover:
+            -5px -5px 12px rgba(255, 255, 255, 0.98),
+            7px 9px 18px rgba(56, 109, 195, 0.22);
+        --azur-neu-shadow-active:
+            inset 3px 3px 7px rgba(56, 109, 195, 0.18),
+            inset -3px -3px 7px rgba(255, 255, 255, 0.88);
+        --azur-neu-colored-shadow:
+            -3px -3px 9px rgba(255, 255, 255, 0.70),
+            5px 7px 16px rgba(56, 109, 195, 0.34),
+            inset 1px 1px 2px rgba(255, 255, 255, 0.32),
+            inset -1px -2px 3px rgba(15, 23, 42, 0.14);
+        --azur-neu-colored-hover:
+            -4px -4px 11px rgba(255, 255, 255, 0.82),
+            7px 10px 22px rgba(3, 197, 204, 0.36),
+            inset 1px 1px 2px rgba(255, 255, 255, 0.38),
+            inset -1px -2px 3px rgba(15, 23, 42, 0.12);
+        --azur-neu-colored-active:
+            inset 3px 3px 8px rgba(15, 23, 42, 0.26),
+            inset -2px -2px 6px rgba(255, 255, 255, 0.28);
+    }
+
+    html.dark {
+        --azur-glass-bg: rgba(15, 23, 42, 0.70);
+        --azur-glass-bg-elevated: rgba(15, 23, 42, 0.90);
+        --azur-glass-bg-surface: rgba(15, 23, 42, 0.84);
+        --azur-glass-bg-sidebar: rgba(11, 20, 36, 0.76);
+        --azur-glass-bg-input: rgba(15, 23, 42, 0.62);
+        --azur-glass-border: rgba(148, 163, 184, 0.16);
+        --azur-glass-border-strong: rgba(125, 211, 232, 0.34);
+        --azur-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+        --azur-glass-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.50), 0 0 0 1px rgba(148, 163, 184, 0.06);
+        --azur-glass-shadow-hover: 0 18px 36px -14px rgba(0, 0, 0, 0.62), 0 0 18px -8px rgba(56, 109, 195, 0.28);
+        --azur-mirror-spot: rgba(255, 255, 255, 0.16);
+        --azur-mirror-streak: rgba(255, 255, 255, 0.22);
+
+        --azur-banner-bg: linear-gradient(135deg, rgba(98, 88, 196, 0.18) 0%, rgba(56, 109, 195, 0.16) 55%, rgba(3, 197, 204, 0.14) 100%);
+        --azur-banner-border: rgba(3, 197, 204, 0.36);
+        --azur-banner-text: #E2E8F0;
+
+        --azur-login-help-bg: rgba(15, 23, 42, 0.52);
+        --azur-login-help-border: rgba(3, 197, 204, 0.32);
+        --azur-login-help-text: #E2E8F0;
+
+        /* Tokens de Neumorphism suave en modo oscuro */
+        --azur-neu-surface: linear-gradient(145deg, rgba(30, 41, 59, 0.90) 0%, rgba(15, 23, 42, 0.92) 100%);
+        --azur-neu-shadow:
+            -3px -3px 9px rgba(52, 154, 200, 0.12),
+            5px 6px 14px rgba(2, 6, 23, 0.62);
+        --azur-neu-shadow-hover:
+            -4px -4px 11px rgba(3, 197, 204, 0.18),
+            7px 9px 18px rgba(2, 6, 23, 0.72);
+        --azur-neu-shadow-active:
+            inset 3px 3px 8px rgba(2, 6, 23, 0.68),
+            inset -2px -2px 6px rgba(52, 154, 200, 0.16);
+        --azur-neu-colored-shadow:
+            -3px -3px 10px rgba(100, 87, 195, 0.24),
+            6px 8px 18px rgba(2, 6, 23, 0.62),
+            inset 1px 1px 2px rgba(255, 255, 255, 0.24),
+            inset -1px -2px 3px rgba(2, 6, 23, 0.32);
+        --azur-neu-colored-hover:
+            -4px -4px 12px rgba(3, 197, 204, 0.30),
+            8px 11px 24px rgba(2, 6, 23, 0.70),
+            inset 1px 1px 2px rgba(255, 255, 255, 0.30),
+            inset -1px -2px 3px rgba(2, 6, 23, 0.28);
+        --azur-neu-colored-active:
+            inset 3px 3px 9px rgba(2, 6, 23, 0.50),
+            inset -2px -2px 6px rgba(7, 199, 204, 0.24);
+    }
+
+    /* TipografÃ­a institucional del Brand Book: Outfit para tÃ­tulos */
+    .fi-header-heading,
+    .fi-section-header-heading,
+    .fi-modal-heading,
+    .fi-simple-header-heading,
+    h1, h2, h3 {
+        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Lienzo ambiental limpio sin background-attachment: fixed para scroll fluido */
+    html:not(.dark) body.fi-body {
+        background-color: #EFF4FA;
+        background-image:
+            radial-gradient(ellipse 60% 45% at 8% 0%, rgba(56, 109, 195, 0.10) 0%, transparent 56%),
+            radial-gradient(ellipse 50% 42% at 96% 8%, rgba(52, 154, 200, 0.09) 0%, transparent 52%);
+        color: #0F172A;
+    }
+
+    html.dark body.fi-body {
+        background-color: #091322;
+        background-image:
+            radial-gradient(ellipse 60% 48% at 10% 0%, rgba(56, 109, 195, 0.20) 0%, transparent 58%),
+            radial-gradient(ellipse 52% 44% at 94% 10%, rgba(3, 197, 204, 0.11) 0%, transparent 54%);
+    }
+
+    /* NÃºmeros tabulares alineados en estadÃ­sticas, tablas y badges monetarios */
+    .fi-wi-stats-overview-stat-value,
+    .fi-ta-text-item-label,
+    .fi-badge {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Barra superior y menÃº lateral en cristal esmerilado arquitectÃ³nico */
+    .fi-topbar {
+        background-color: var(--azur-glass-bg) !important;
+        backdrop-filter: var(--azur-glass-blur);
+        -webkit-backdrop-filter: var(--azur-glass-blur);
+        border-bottom: 1px solid var(--azur-glass-border) !important;
+        box-shadow: var(--azur-glass-highlight), 0 6px 20px -14px rgba(15, 23, 42, 0.20);
+    }
+
+    .fi-sidebar {
+        background-color: var(--azur-glass-bg-sidebar) !important;
+        backdrop-filter: var(--azur-glass-blur);
+        -webkit-backdrop-filter: var(--azur-glass-blur);
+        border-inline-end: 1px solid var(--azur-glass-border) !important;
+        box-shadow: var(--azur-glass-highlight), inset -1px 0 0 rgba(255, 255, 255, 0.05), 8px 0 28px -20px rgba(15, 23, 42, 0.24);
+    }
+
+    .fi-sidebar-header {
+        background-color: transparent !important;
+        border-bottom: 1px solid var(--azur-glass-border);
+        box-shadow: none !important;
+    }
+
+    /* Enlaces del menÃº lateral: glassmorphism limpio (sin efecto espejo) */
+    .fi-sidebar-item > .fi-sidebar-item-btn {
+        border-radius: 0.65rem;
+        border: 1px solid transparent;
+        transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+    }
+
+    .fi-sidebar-item > .fi-sidebar-item-btn:hover {
+        background: rgba(56, 109, 195, 0.08) !important;
+        border-color: var(--azur-glass-border-strong) !important;
+        box-shadow: var(--azur-glass-highlight), 0 6px 14px -10px rgba(15, 23, 42, 0.22);
+    }
+
+    html.dark .fi-sidebar-item > .fi-sidebar-item-btn:hover {
+        background: rgba(255, 255, 255, 0.07) !important;
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        background: linear-gradient(135deg, rgba(56, 109, 195, 0.14) 0%, rgba(52, 154, 200, 0.12) 100%) !important;
+        border-color: var(--azur-glass-border-strong) !important;
+        box-shadow: inset 3px 0 0 var(--azur-primary), var(--azur-glass-highlight), 0 6px 16px -12px rgba(56, 109, 195, 0.34);
+    }
+
+    html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        background: linear-gradient(135deg, rgba(56, 109, 195, 0.24) 0%, rgba(52, 154, 200, 0.14) 100%) !important;
+        box-shadow: inset 3px 0 0 var(--azur-cyan), var(--azur-glass-highlight), 0 6px 16px -12px rgba(2, 6, 23, 0.55);
+    }
+
+    /* Secciones contenidas y tablas sin backdrop-filter para scroll rÃ¡pido y nÃ­tido */
+    .fi-section:not(.fi-section-not-contained),
+    .fi-ta-ctn {
+        background-color: var(--azur-glass-bg-surface) !important;
+        border: 1px solid var(--azur-glass-border) !important;
+        box-shadow: var(--azur-glass-highlight), var(--azur-glass-shadow) !important;
+    }
+
+    /* Contenedores sin caja (ej. Resumen Operativo de Inventario): sin borde apretado */
+    .fi-section.fi-section-not-contained {
+        background-color: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .fi-section.fi-section-not-contained > .fi-section-header {
+        padding: 0 0 1rem 0.15rem !important;
+    }
+
+    .fi-wi-stats-overview .fi-sc-grid,
+    .fi-wi-stats-overview-stats-ctn {
+        gap: 1.25rem !important;
+    }
+
+    /* Tarjetas del Dashboard (KPIs y bienvenida): cristal esmerilado + efecto espejo */
+    .fi-wi-stats-overview-stat {
+        padding: 1.35rem 1.45rem !important;
+        border-radius: 1rem !important;
+    }
+
+    .fi-wi-stats-overview-stat,
+    .azur-dashboard-mirror {
+        position: relative;
+        overflow: hidden;
+        background-color: var(--azur-glass-bg) !important;
+        backdrop-filter: var(--azur-glass-blur);
+        -webkit-backdrop-filter: var(--azur-glass-blur);
+        border: 1px solid var(--azur-glass-border) !important;
+        box-shadow: var(--azur-glass-highlight), var(--azur-glass-shadow) !important;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .fi-wi-stats-overview-stat > *,
+    .azur-dashboard-mirror > * {
+        position: relative;
+        z-index: 2;
+    }
+
+    .fi-wi-stats-overview-stat::before,
+    .azur-dashboard-mirror::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.26s ease;
+        background: radial-gradient(
+            200px circle at var(--mx, 50%) var(--my, 50%),
+            var(--azur-mirror-spot) 0%,
+            transparent 70%
+        );
+    }
+
+    .fi-wi-stats-overview-stat::after,
+    .azur-dashboard-mirror::after {
+        content: '';
+        position: absolute;
+        top: -45%;
+        left: -68%;
+        width: 46%;
+        height: 190%;
+        z-index: 1;
+        pointer-events: none;
+        opacity: 0;
+        background: linear-gradient(
+            115deg,
+            transparent 0%,
+            var(--azur-mirror-streak) 50%,
+            transparent 100%
+        );
+        transform: translate3d(-35%, 0, 0) rotate(8deg);
+        transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+
+    .fi-wi-stats-overview-stat:hover,
+    .azur-dashboard-mirror:hover {
+        transform: translateY(-2px);
+        border-color: var(--azur-glass-border-strong) !important;
+        box-shadow: var(--azur-glass-highlight), var(--azur-glass-shadow-hover) !important;
+    }
+
+    .fi-wi-stats-overview-stat:hover::before,
+    .azur-dashboard-mirror:hover::before {
+        opacity: 1;
+    }
+
+    .fi-wi-stats-overview-stat:hover::after,
+    .azur-dashboard-mirror:hover::after {
+        opacity: 1;
+        transform: translate3d(340%, 0, 0) rotate(8deg);
+    }
+
+    /* Modales y menÃºs desplegables con mayor opacidad para mÃ¡xima legibilidad */
+    .fi-modal-window,
+    .fi-dropdown-panel {
+        background-color: var(--azur-glass-bg-elevated) !important;
+        backdrop-filter: blur(18px) saturate(155%);
+        -webkit-backdrop-filter: blur(18px) saturate(155%);
+        border: 1px solid var(--azur-glass-border-strong) !important;
+        box-shadow: var(--azur-glass-highlight), 0 22px 48px -14px rgba(15, 23, 42, 0.30) !important;
+    }
+
+    /* Campos de entrada translÃºcidos con enfoque corporativo */
+    .fi-input-wrp {
+        background-color: var(--azur-glass-bg-input) !important;
+        border-color: var(--azur-glass-border) !important;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .fi-input-wrp:focus-within {
+        border-color: var(--azur-sky) !important;
+        box-shadow: 0 0 0 3px rgba(3, 197, 204, 0.18) !important;
+    }
+
+    /* Botones con Neumorphism suave / glassmorphism (sin efecto espejo) */
+    .fi-btn {
+        border-radius: 0.72rem !important;
+        transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease, border-color 0.16s ease;
+    }
+
+    .fi-btn.fi-color-gray,
+    .fi-btn.fi-outlined {
+        background: var(--azur-neu-surface) !important;
+        border: 1px solid var(--azur-glass-border) !important;
+        box-shadow: var(--azur-neu-shadow) !important;
+    }
+
+    .fi-btn.fi-color-gray:hover:not(:disabled),
+    .fi-btn.fi-outlined:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: var(--azur-glass-border-strong) !important;
+        box-shadow: var(--azur-neu-shadow-hover) !important;
+    }
+
+    .fi-btn.fi-color-gray:active:not(:disabled),
+    .fi-btn.fi-outlined:active:not(:disabled) {
+        transform: translateY(0.5px);
+        box-shadow: var(--azur-neu-shadow-active) !important;
+    }
+
+    /* BotÃ³n primario con degradado oficial del Brand Book + Neumorphism suave */
+    .fi-btn.fi-color-primary:not(.fi-outlined) {
+        background: linear-gradient(135deg, var(--azur-indigo) 0%, var(--azur-primary) 55%, var(--azur-cyan) 100%) !important;
+        color: #FFFFFF !important;
+        border: 1px solid rgba(255, 255, 255, 0.24) !important;
+        box-shadow: var(--azur-neu-colored-shadow) !important;
+    }
+
+    .fi-btn.fi-color-primary:not(.fi-outlined):hover:not(:disabled) {
+        filter: brightness(1.04);
+        transform: translateY(-1px);
+        box-shadow: var(--azur-neu-colored-hover) !important;
+    }
+
+    .fi-btn.fi-color-primary:not(.fi-outlined):active:not(:disabled) {
+        filter: brightness(0.98);
+        transform: translateY(0.5px);
+        box-shadow: var(--azur-neu-colored-active) !important;
+    }
+
+    /* Botones semÃ¡nticos (info, success, warning, danger) con relieve neumÃ³rfico */
+    .fi-btn.fi-color-info:not(.fi-outlined),
+    .fi-btn.fi-color-success:not(.fi-outlined),
+    .fi-btn.fi-color-warning:not(.fi-outlined),
+    .fi-btn.fi-color-danger:not(.fi-outlined) {
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        box-shadow: var(--azur-neu-colored-shadow) !important;
+    }
+
+    .fi-btn.fi-color-info:not(.fi-outlined):hover:not(:disabled),
+    .fi-btn.fi-color-success:not(.fi-outlined):hover:not(:disabled),
+    .fi-btn.fi-color-warning:not(.fi-outlined):hover:not(:disabled),
+    .fi-btn.fi-color-danger:not(.fi-outlined):hover:not(:disabled) {
+        filter: brightness(1.04);
+        transform: translateY(-1px);
+        box-shadow: var(--azur-neu-colored-hover) !important;
+    }
+
+    .fi-btn.fi-color-info:not(.fi-outlined):active:not(:disabled),
+    .fi-btn.fi-color-success:not(.fi-outlined):active:not(:disabled),
+    .fi-btn.fi-color-warning:not(.fi-outlined):active:not(:disabled),
+    .fi-btn.fi-color-danger:not(.fi-outlined):active:not(:disabled) {
+        filter: brightness(0.97);
+        transform: translateY(0.5px);
+        box-shadow: var(--azur-neu-colored-active) !important;
+    }
+
+    .fi-btn:disabled {
+        transform: none !important;
+        box-shadow: none !important;
+        opacity: 0.65;
+    }
+
+    /* Banner contextual de guÃ­a en cristal */
+    .azur-glass-banner {
+        border: 1px solid var(--azur-banner-border);
+        background: var(--azur-banner-bg);
+        color: var(--azur-banner-text);
+        backdrop-filter: blur(12px) saturate(140%);
+        -webkit-backdrop-filter: blur(12px) saturate(140%);
+        border-radius: 0.75rem;
+        padding: 0.85rem 1rem;
+        box-shadow: var(--azur-glass-highlight), 0 8px 20px -12px rgba(56, 109, 195, 0.24);
+    }
+
+    /* Aviso de recuperaciÃ³n de contraseÃ±a en login (alto contraste claro y oscuro) */
+    .azur-login-help {
+        margin-top: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 0.65rem;
+        border: 1px solid var(--azur-login-help-border);
+        background: var(--azur-login-help-bg);
+        backdrop-filter: blur(10px) saturate(140%);
+        -webkit-backdrop-filter: blur(10px) saturate(140%);
+        font-size: 0.78rem;
+        line-height: 1.45;
+        color: var(--azur-login-help-text);
+        text-align: center;
+        box-shadow: var(--azur-glass-highlight);
+    }
+
+    /* Pantalla de acceso / Auth â€” Paleta corporativa sobria alineada al portal principal */
+    .fi-simple-layout {
+        background-color: #091322 !important;
+        background-image:
+            radial-gradient(ellipse 68% 58% at 18% 12%, rgba(56, 109, 195, 0.30) 0%, transparent 62%),
+            radial-gradient(ellipse 56% 52% at 86% 84%, rgba(3, 197, 204, 0.15) 0%, transparent 60%),
+            linear-gradient(155deg, #091322 0%, #0D1D34 52%, #112844 100%) !important;
+    }
+
+    .fi-simple-main-ctn {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    html:not(.dark) .fi-simple-main {
+        background-color: rgba(255, 255, 255, 0.78) !important;
+        backdrop-filter: blur(20px) saturate(160%);
+        -webkit-backdrop-filter: blur(20px) saturate(160%);
+        border: 1px solid rgba(255, 255, 255, 0.72) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 28px 56px -14px rgba(15, 23, 42, 0.30) !important;
+    }
+
+    html.dark .fi-simple-main {
+        background-color: rgba(15, 23, 42, 0.72) !important;
+        backdrop-filter: blur(20px) saturate(160%);
+        -webkit-backdrop-filter: blur(20px) saturate(160%);
+        border: 1px solid rgba(3, 197, 204, 0.34) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 28px 56px -14px rgba(0, 0, 0, 0.55) !important;
+    }
+
+    .fi-simple-header-subheading {
+        color: #475569;
+    }
+
+    html.dark .fi-simple-header-subheading {
+        color: #CBD5E1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .fi-btn,
+        .fi-wi-stats-overview-stat,
+        .azur-dashboard-mirror,
+        .fi-sidebar-item > .fi-sidebar-item-btn {
+            transition: none !important;
+        }
+
+        .fi-wi-stats-overview-stat::before,
+        .fi-wi-stats-overview-stat::after,
+        .azur-dashboard-mirror::before,
+        .azur-dashboard-mirror::after {
+            display: none !important;
+        }
+
+        .fi-btn:hover,
+        .fi-btn:active,
+        .fi-wi-stats-overview-stat:hover,
+        .azur-dashboard-mirror:hover {
+            transform: none !important;
+        }
+    }
+
+    /* Accesibilidad: reducir transparencia si el usuario lo solicita en su SO */
+    @media (prefers-reduced-transparency: reduce) {
+        .fi-topbar,
+        .fi-sidebar,
+        .fi-section,
+        .fi-wi-stats-overview-stat,
+        .fi-ta-ctn,
+        .fi-modal-window,
+        .fi-dropdown-panel,
+        .azur-glass-banner,
+        .azur-login-help,
+        html:not(.dark) .fi-simple-main,
+        html.dark .fi-simple-main {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+
+        html:not(.dark) .fi-topbar,
+        html:not(.dark) .fi-sidebar,
+        html:not(.dark) .fi-section,
+        html:not(.dark) .fi-wi-stats-overview-stat,
+        html:not(.dark) .fi-ta-ctn,
+        html:not(.dark) .fi-modal-window,
+        html:not(.dark) .fi-dropdown-panel,
+        html:not(.dark) .fi-simple-main {
+            background-color: #FFFFFF !important;
+        }
+
+        html.dark .fi-topbar,
+        html.dark .fi-sidebar,
+        html.dark .fi-section,
+        html.dark .fi-wi-stats-overview-stat,
+        html.dark .fi-ta-ctn,
+        html.dark .fi-modal-window,
+        html.dark .fi-dropdown-panel,
+        html.dark .fi-simple-main {
+            background-color: #0F172A !important;
+        }
+    }
