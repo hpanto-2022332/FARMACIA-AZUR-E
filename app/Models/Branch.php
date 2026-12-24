@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Branch extends Model
 {
@@ -30,6 +31,12 @@ class Branch extends Model
             'is_active' => 'boolean',
             'last_sheet_synced_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('azur_home_active_branches'));
+        static::deleted(fn () => Cache::forget('azur_home_active_branches'));
     }
 
     /**

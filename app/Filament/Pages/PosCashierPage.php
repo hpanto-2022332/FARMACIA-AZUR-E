@@ -178,7 +178,7 @@ class PosCashierPage extends Page
                 fn ($q) => $q->whereHas('inventoryBatches', fn ($ib) => $ib
                     ->where('branch_id', $this->branchId)
                     ->where('quantity', '>', 0)
-                    ->whereDate('expiration_date', '>=', $today)),
+                    ->where('expiration_date', '>=', $today)),
                 fn ($q) => $q->where(function ($sub): void {
                     $sub->whereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $this->branchId))
                         ->orWhereHas('inventoryBatches', fn ($ib) => $ib->where('branch_id', $this->branchId));

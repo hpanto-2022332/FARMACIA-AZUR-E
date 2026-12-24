@@ -23,7 +23,7 @@ RUN { \
     echo 'expose_php=Off'; \
 } > /usr/local/etc/php/conf.d/app.ini
 
-RUN a2enmod rewrite headers \
+RUN a2enmod rewrite headers deflate expires \
     && sed -ri -e 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
     && { \
         echo '<Directory /var/www/html/public>'; \
@@ -34,6 +34,20 @@ RUN a2enmod rewrite headers \
         echo 'ServerTokens Prod'; \
         echo 'ServerSignature Off'; \
         echo 'Header always unset X-Powered-By'; \
+        echo '<IfModule mod_deflate.c>'; \
+        echo '    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript text/javascript application/json image/svg+xml font/woff2'; \
+        echo '</IfModule>'; \
+        echo '<IfModule mod_expires.c>'; \
+        echo '    ExpiresActive On'; \
+        echo '    ExpiresByType image/svg+xml "access plus 1 month"'; \
+        echo '    ExpiresByType image/png "access plus 1 month"'; \
+        echo '    ExpiresByType image/jpeg "access plus 1 month"'; \
+        echo '    ExpiresByType image/webp "access plus 1 month"'; \
+        echo '    ExpiresByType image/x-icon "access plus 1 month"'; \
+        echo '    ExpiresByType text/css "access plus 1 month"'; \
+        echo '    ExpiresByType application/javascript "access plus 1 month"'; \
+        echo '    ExpiresByType font/woff2 "access plus 1 year"'; \
+        echo '</IfModule>'; \
     } > /etc/apache2/conf-available/laravel.conf \
     && a2enconf laravel
 

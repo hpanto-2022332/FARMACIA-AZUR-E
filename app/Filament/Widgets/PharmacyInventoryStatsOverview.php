@@ -20,6 +20,8 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
 
     protected ?string $heading = 'Resumen Operativo de Inventario';
 
+    protected ?string $pollingInterval = null;
+
     protected function getStats(): array
     {
         $user = auth()->user();

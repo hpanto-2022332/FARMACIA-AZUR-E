@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -13,10 +14,10 @@ class HomeController extends Controller
      */
     public function index(): View
     {
-        $branches = Branch::query()
+        $branches = Cache::remember('azur_home_active_branches', 300, fn () => Branch::query()
             ->where('is_active', true)
             ->orderBy('id')
-            ->get();
+            ->get());
 
         return view('home', [
             'branches' => $branches,

@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class SystemSettingsService
 {
     protected const CACHE_KEY = 'azur_system_settings_all';
+
+    /** @var array<string, string|null>|null */
+    private static ?array $memoryCache = null;
 
     /**
      * Valores predeterminados para que el sistema funcione incluso antes de configurar nada.
@@ -38,12 +40,12 @@ class SystemSettingsService
      */
     public function all(): array
     {
-        try {
-            if (! Schema::hasTable('system_settings')) {
-                return [];
-            }
+        if (self::$memoryCache !== null) {
+            return self::$memoryCache;
+        }
 
-            return Cache::remember(self::CACHE_KEY, 300, function (): array {
+        try {
+            return self::$memoryCache = Cache::remember(self::CACHE_KEY, 300, function (): array {
                 return SystemSetting::query()->pluck('value', 'key')->all();
             });
         } catch (Throwable) {
@@ -146,6 +148,7 @@ class SystemSettingsService
 
     public function clearCache(): void
     {
+        self::$memoryCache = null;
         Cache::forget(self::CACHE_KEY);
     }
 }

@@ -231,7 +231,7 @@
 
                     <input
                         type="text"
-                        wire:model.live.debounce.250ms="searchQuery"
+                        wire:model.live.debounce.300ms="searchQuery"
                         placeholder="Buscar por nombre, principio activo, uso terapéutico, ubicación (ej. I1), SKU o código..."
                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.5rem 0.75rem; font-size: 0.875rem; background: transparent;"
                     />
@@ -502,7 +502,7 @@
                                 <input
                                     type="number"
                                     step="0.01"
-                                    wire:model.live="cashAmount"
+                                    wire:model.live.debounce.300ms="cashAmount"
                                     placeholder="{{ number_format($this->cartTotal, 2) }}"
                                     style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.9rem; background: transparent;"
                                 />
@@ -526,7 +526,7 @@
                                     <input
                                         type="number"
                                         step="0.01"
-                                        wire:model.live="cashAmount"
+                                        wire:model.live.debounce.300ms="cashAmount"
                                         placeholder="0.00"
                                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     />
@@ -546,7 +546,7 @@
                                     <input
                                         type="number"
                                         step="0.01"
-                                        wire:model.live="cardAmount"
+                                        wire:model.live.debounce.300ms="cardAmount"
                                         placeholder="0.00"
                                         style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.45rem 0.6rem; font-size: 0.85rem; background: transparent;"
                                     />
