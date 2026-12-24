@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Auth;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Schema;
 
 class EditProfile extends BaseEditProfile
 {
@@ -16,6 +17,30 @@ class EditProfile extends BaseEditProfile
     protected function getSavedNotificationTitle(): ?string
     {
         return 'Perfil y contraseña actualizados correctamente';
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                $this->getNameFormComponent(),
+                $this->getUsernameFormComponent(),
+                $this->getEmailFormComponent(),
+                $this->getPasswordFormComponent(),
+                $this->getPasswordConfirmationFormComponent(),
+                $this->getCurrentPasswordFormComponent(),
+            ]);
+    }
+
+    protected function getUsernameFormComponent(): Component
+    {
+        return TextInput::make('username')
+            ->label('Usuario de acceso')
+            ->helperText('Puedes iniciar sesión con este usuario o con tu correo electrónico.')
+            ->regex('/^[a-zA-Z0-9._-]+$/')
+            ->required()
+            ->maxLength(60)
+            ->unique(ignoreRecord: true);
     }
 
     protected function getNameFormComponent(): Component

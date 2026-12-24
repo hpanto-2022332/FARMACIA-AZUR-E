@@ -67,11 +67,11 @@ class PageGuides
                 ],
             ],
             'filament.admin.resources.users.index' => [
-                'title' => 'Usuarios Internos, Roles e Historial',
-                'summary' => 'Registra cuentas de empleados, revisa su historial de ventas y restablece contraseñas olvidadas.',
+                'title' => 'Usuarios Internos y Roles',
+                'summary' => 'Registra cuentas de empleados, configura su usuario corto o correo de acceso y restablece contraseñas olvidadas.',
                 'tips' => [
+                    'Cada persona puede iniciar sesión usando su "Usuario" corto (ej. empleada1) o su correo completo.',
                     'Asigna una sucursal específica a cada empleada o déjala en "Ambas sucursales" para supervisoras y Super Admin.',
-                    'Haz clic en "Historial de ventas" para ver qué vendió cada empleado y a qué hora.',
                     'Si un empleado olvida su contraseña, usa "Cambiar contraseña" en su fila sin necesidad de correo.',
                 ],
             ],
@@ -117,6 +117,7 @@ class PageGuides
                 'title' => 'Registro Interno de Ventas por Sede (Exclusivo Super Admin)',
                 'summary' => 'Consulta interna separada en pestañas para Sumpango y Ciudad de Guatemala, mostrando fecha, hora, empleado, productos vendidos y descuentos.',
                 'tips' => [
+                    'Usa "Resumen por empleado" arriba para comparar totales por cajero o "Historial empleado" en cada fila para ver todas sus ventas.',
                     'Usa las pestañas superiores para revisar por separado Sumpango y Ciudad de Guatemala, y filtra por empleado o fechas.',
                     'Usa "Anular Venta" solo para revertir una operación: devuelve el stock al lote y registra la devolución.',
                 ],

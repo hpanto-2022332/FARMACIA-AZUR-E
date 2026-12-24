@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\EditProfile;
+use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\LowStockAlertsTable;
 use App\Filament\Widgets\PharmacyInventoryStatsOverview;
@@ -40,7 +41,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.5rem')
             ->favicon('/favicon.svg?v=2')
             ->font('Plus Jakarta Sans')
-            ->login()
+            ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false);
 
         if (config('auth.email_password_reset_enabled', false)) {

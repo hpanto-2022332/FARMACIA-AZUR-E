@@ -16,7 +16,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['branch_id', 'name', 'email', 'password', 'is_active', 'has_email_authentication'])]
+#[Fillable(['branch_id', 'name', 'username', 'email', 'password', 'is_active', 'has_email_authentication'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, HasEmailAuthentication
 {
@@ -36,6 +36,38 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
             'is_active' => 'boolean',
             'has_email_authentication' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (User $user): void {
+            $raw = preg_replace('/[^a-z0-9._-]/', '', mb_strtolower(trim((string) $user->username)));
+
+            if ($raw === '' && filled($user->email)) {
+                $local = explode('@', (string) $user->email)[0] ?? 'usuario';
+                $raw = preg_replace('/[^a-z0-9._-]/', '', mb_strtolower(trim($local))) ?: 'usuario';
+            }
+
+            if ($raw === '') {
+                $raw = 'usuario';
+            }
+
+            $base = mb_substr($raw, 0, 50);
+            $candidate = $base;
+            $suffix = 2;
+
+            while (
+                static::query()
+                    ->where('username', $candidate)
+                    ->when($user->exists, fn ($q) => $q->whereKeyNot($user->id))
+                    ->exists()
+            ) {
+                $candidate = $base . $suffix;
+                $suffix++;
+            }
+
+            $user->username = $candidate;
+        });
     }
 
     /**

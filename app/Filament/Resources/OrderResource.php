@@ -227,6 +227,34 @@ class OrderResource extends Resource
                     }),
             ])
             ->recordActions([
+                Action::make('historial_empleado')
+                    ->label('Historial empleado')
+                    ->icon(Heroicon::OutlinedClock)
+                    ->color('info')
+                    ->modalWidth('5xl')
+                    ->visible(fn (Order $record): bool => $record->cashier !== null)
+                    ->modalHeading(fn (Order $record): string => "Historial de ventas — {$record->cashier?->name}")
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->modalContent(function (Order $record) {
+                        $cashier = $record->cashier->loadMissing('branch');
+
+                        $orders = Order::query()
+                            ->with(['branch', 'items.product', 'items.presentation'])
+                            ->where('cashier_id', $cashier->id)
+                            ->orderByDesc('created_at')
+                            ->limit(100)
+                            ->get();
+
+                        $completed = $orders->where('order_status', 'completado');
+
+                        return view('filament.users.sales-history-modal', [
+                            'employee' => $cashier,
+                            'orders' => $orders,
+                            'completedCount' => $completed->count(),
+                            'completedTotal' => (float) $completed->sum('total'),
+                        ]);
+                    }),
                 Action::make('imprimir_ticket')
                     ->label('Ticket 80mm')
                     ->icon(Heroicon::OutlinedPrinter)

@@ -70,6 +70,7 @@ class BranchAndUserSeeder extends Seeder
             [
                 'branch_id' => null,
                 'name' => 'Administrador General',
+                'username' => 'admin',
                 'password' => 'Admin123*',
                 'is_active' => true,
             ]
@@ -78,12 +79,12 @@ class BranchAndUserSeeder extends Seeder
 
         // 3. 6 Usuarias Empleadas base (3 Sumpango, 3 Ciudad de Guatemala) con acceso a Caja y Bodega
         $empleadas = [
-            ['email' => 'empleada1@farmacia-azure.com', 'name' => 'Empleada 1 (Sumpango)', 'branch_id' => $sumpango->id],
-            ['email' => 'empleada2@farmacia-azure.com', 'name' => 'Empleada 2 (Sumpango)', 'branch_id' => $sumpango->id],
-            ['email' => 'empleada3@farmacia-azure.com', 'name' => 'Empleada 3 (Sumpango)', 'branch_id' => $sumpango->id],
-            ['email' => 'empleada4@farmacia-azure.com', 'name' => 'Empleada 4 (Guatemala)', 'branch_id' => $guatemala->id],
-            ['email' => 'empleada5@farmacia-azure.com', 'name' => 'Empleada 5 (Guatemala)', 'branch_id' => $guatemala->id],
-            ['email' => 'empleada6@farmacia-azure.com', 'name' => 'Empleada 6 (Guatemala)', 'branch_id' => $guatemala->id],
+            ['email' => 'empleada1@farmacia-azure.com', 'username' => 'empleada1', 'name' => 'Empleada 1 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada2@farmacia-azure.com', 'username' => 'empleada2', 'name' => 'Empleada 2 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada3@farmacia-azure.com', 'username' => 'empleada3', 'name' => 'Empleada 3 (Sumpango)', 'branch_id' => $sumpango->id],
+            ['email' => 'empleada4@farmacia-azure.com', 'username' => 'empleada4', 'name' => 'Empleada 4 (Guatemala)', 'branch_id' => $guatemala->id],
+            ['email' => 'empleada5@farmacia-azure.com', 'username' => 'empleada5', 'name' => 'Empleada 5 (Guatemala)', 'branch_id' => $guatemala->id],
+            ['email' => 'empleada6@farmacia-azure.com', 'username' => 'empleada6', 'name' => 'Empleada 6 (Guatemala)', 'branch_id' => $guatemala->id],
         ];
 
         foreach ($empleadas as $row) {
@@ -92,6 +93,7 @@ class BranchAndUserSeeder extends Seeder
                 [
                     'branch_id' => $row['branch_id'],
                     'name' => $row['name'],
+                    'username' => $row['username'],
                     'password' => 'Empleada123*',
                     'is_active' => true,
                 ]
@@ -101,8 +103,8 @@ class BranchAndUserSeeder extends Seeder
 
         // 6. 2 Supervisoras multi-sucursal (ambas sucursales, sin privilegios de Super Admin)
         $supervisoras = [
-            ['email' => 'supervisora1@farmacia-azure.com', 'name' => 'Supervisora 1 (Ambas Sucursales)'],
-            ['email' => 'supervisora2@farmacia-azure.com', 'name' => 'Supervisora 2 (Ambas Sucursales)'],
+            ['email' => 'supervisora1@farmacia-azure.com', 'username' => 'supervisora1', 'name' => 'Supervisora 1 (Ambas Sucursales)'],
+            ['email' => 'supervisora2@farmacia-azure.com', 'username' => 'supervisora2', 'name' => 'Supervisora 2 (Ambas Sucursales)'],
         ];
 
         foreach ($supervisoras as $supRow) {
@@ -111,6 +113,7 @@ class BranchAndUserSeeder extends Seeder
                 [
                     'branch_id' => null,
                     'name' => $supRow['name'],
+                    'username' => $supRow['username'],
                     'password' => 'Supervisora123*',
                     'is_active' => true,
                 ]
