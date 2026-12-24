@@ -42,6 +42,7 @@ class ExportInventoryExcelAction
 
                 if ($canViewSales) {
                     $scopeOptions['vendido'] = 'Solo lo vendido (resumen por producto + detalle de ventas)';
+                    $scopeOptions['reorden'] = 'Sugerencia automática de compra (Qué pedir según ventas)';
                     $scopeOptions['registro_total'] = 'Registro TOTAL (Inventario + Lotes + Lo vendido + Kardex)';
                 }
 

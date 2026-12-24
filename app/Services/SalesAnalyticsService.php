@@ -495,4 +495,335 @@ class SalesAnalyticsService
 
         return $map;
     }
+
+    /**
+     * Sugerencia automática de compra (Reorden inteligente) según ventas recientes
+     * y días de cobertura configurados.
+     *
+     * @return Collection<int, array<string, int|float|string|null>>
+     */
+    public function reorderSuggestions(?int $branchId = null, int $coverageDays = 14, int $lookbackDays = 30, int $limit = 15): Collection
+    {
+        $coverageDays = max(1, $coverageDays);
+        $lookbackDays = max(1, $lookbackDays);
+        $today = now()->toDateString();
+        $from = now()->subDays($lookbackDays - 1)->startOfDay();
+        $to = now()->endOfDay();
+
+        $soldRows = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.order_status', 'completado')
+            ->whereBetween('orders.created_at', [$from, $to])
+            ->when($branchId !== null, fn ($q) => $q->where('orders.branch_id', $branchId))
+            ->groupBy('order_items.product_id')
+            ->selectRaw('order_items.product_id as product_id, SUM(order_items.units_deducted) as sold_qty')
+            ->get()
+            ->keyBy('product_id');
+
+        $stockRows = DB::table('inventory_batches')
+            ->where('quantity', '>', 0)
+            ->where('expiration_date', '>=', $today)
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+            ->groupBy('product_id')
+            ->selectRaw('product_id, SUM(quantity) as qty, SUM(quantity * COALESCE(cost_price, 0)) as cost_sum')
+            ->get()
+            ->keyBy('product_id');
+
+        $candidates = Product::query()
+            ->with(['laboratory', 'presentations'])
+            ->where('is_active', true)
+            ->where(function ($q) use ($soldRows, $branchId): void {
+                $soldIds = $soldRows->keys()->all();
+                if (! empty($soldIds)) {
+                    $q->whereIn('id', $soldIds)->orWhere('min_stock_alert', '>', 0);
+                } else {
+                    $q->where('min_stock_alert', '>', 0);
+                }
+
+                if ($branchId !== null) {
+                    $q->where(function ($sub) use ($branchId): void {
+                        $sub->whereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $branchId))
+                            ->orWhereHas('inventoryBatches', fn ($ib) => $ib->where('branch_id', $branchId));
+                    });
+                }
+            })
+            ->get();
+
+        if ($candidates->isEmpty()) {
+            return collect();
+        }
+
+        // Último costo conocido para productos actualmente agotados.
+        $missingCostIds = $candidates
+            ->filter(fn (Product $p): bool => (int) ($stockRows->get($p->id)->qty ?? 0) === 0)
+            ->pluck('id')
+            ->all();
+
+        $latestCostMap = [];
+        if (! empty($missingCostIds)) {
+            $costRows = DB::table('inventory_batches')
+                ->whereIn('product_id', $missingCostIds)
+                ->where('cost_price', '>', 0)
+                ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+                ->orderByDesc('id')
+                ->get(['product_id', 'cost_price']);
+            foreach ($costRows as $cr) {
+                if (! isset($latestCostMap[(int) $cr->product_id])) {
+                    $latestCostMap[(int) $cr->product_id] = (float) $cr->cost_price;
+                }
+            }
+        }
+
+        $suggestions = [];
+        foreach ($candidates as $product) {
+            $sold30d = (int) ($soldRows->get($product->id)->sold_qty ?? 0);
+            $stockEntry = $stockRows->get($product->id);
+            $currentStock = (int) ($stockEntry->qty ?? 0);
+            $costSum = (float) ($stockEntry->cost_sum ?? 0.0);
+
+            $dailyRate = $sold30d / $lookbackDays;
+            $targetStock = max((int) $product->min_stock_alert, (int) ceil($dailyRate * $coverageDays));
+            $suggestedUnits = max(0, $targetStock - $currentStock);
+
+            if ($suggestedUnits <= 0) {
+                continue;
+            }
+
+            $daysOfCover = $dailyRate > 0 ? round($currentStock / $dailyRate, 1) : null;
+            $avgCost = $currentStock > 0
+                ? round($costSum / $currentStock, 4)
+                : (float) ($latestCostMap[$product->id] ?? 0.0);
+
+            $suggestions[] = [
+                'product_id' => $product->id,
+                'sku' => (string) $product->sku,
+                'name' => (string) $product->name,
+                'laboratory_name' => (string) ($product->laboratory?->name ?? 'Sin asignar'),
+                'current_stock' => $currentStock,
+                'current_stock_formatted' => $product->formatBaseUnits($currentStock),
+                'sold_30d' => $sold30d,
+                'daily_rate' => round($dailyRate, 2),
+                'days_of_cover' => $daysOfCover,
+                'target_stock' => $targetStock,
+                'suggested_units' => $suggestedUnits,
+                'suggested_formatted' => $product->formatBaseUnits($suggestedUnits),
+                'avg_cost' => round($avgCost, 4),
+                'estimated_cost' => round($suggestedUnits * $avgCost, 2),
+            ];
+        }
+
+        return collect($suggestions)
+            ->sort(function (array $a, array $b): int {
+                $aOut = $a['current_stock'] === 0 ? 0 : 1;
+                $bOut = $b['current_stock'] === 0 ? 0 : 1;
+                if ($aOut !== $bOut) {
+                    return $aOut <=> $bOut;
+                }
+
+                $aCov = $a['days_of_cover'] ?? 999999;
+                $bCov = $b['days_of_cover'] ?? 999999;
+                if ($aCov !== $bCov) {
+                    return $aCov <=> $bCov;
+                }
+
+                return $b['sold_30d'] <=> $a['sold_30d'];
+            })
+            ->take($limit)
+            ->values();
+    }
+
+    /**
+     * Clasificación ABC de ingresos del período:
+     * A = top ~80% de ingresos, B = siguiente ~15%, C = restante ~5%.
+     *
+     * @return array{
+     *     total_revenue: float,
+     *     total_skus: int,
+     *     map: array<int, string>,
+     *     summary: array<string, array{count: int, revenue: float, pct: float}>
+     * }
+     */
+    public function abcClassification(Carbon $start, Carbon $end, ?int $branchId = null): array
+    {
+        $rows = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.order_status', 'completado')
+            ->whereBetween('orders.created_at', [$start, $end])
+            ->when($branchId !== null, fn ($q) => $q->where('orders.branch_id', $branchId))
+            ->groupBy('order_items.product_id')
+            ->selectRaw('order_items.product_id as product_id, SUM(order_items.subtotal) as revenue')
+            ->orderByDesc('revenue')
+            ->get();
+
+        $totalRevenue = round((float) $rows->sum('revenue'), 2);
+        $summary = [
+            'A' => ['count' => 0, 'revenue' => 0.0, 'pct' => 0.0],
+            'B' => ['count' => 0, 'revenue' => 0.0, 'pct' => 0.0],
+            'C' => ['count' => 0, 'revenue' => 0.0, 'pct' => 0.0],
+        ];
+        $map = [];
+        $cumulativePct = 0.0;
+
+        foreach ($rows as $row) {
+            $rev = round((float) $row->revenue, 2);
+            $share = $totalRevenue > 0 ? ($rev / $totalRevenue) * 100 : 0.0;
+
+            if ($cumulativePct < 80.0) {
+                $class = 'A';
+            } elseif ($cumulativePct < 95.0) {
+                $class = 'B';
+            } else {
+                $class = 'C';
+            }
+
+            $map[(int) $row->product_id] = $class;
+            $summary[$class]['count']++;
+            $summary[$class]['revenue'] = round($summary[$class]['revenue'] + $rev, 2);
+            $cumulativePct += $share;
+        }
+
+        foreach (['A', 'B', 'C'] as $c) {
+            $summary[$c]['pct'] = $totalRevenue > 0
+                ? round(($summary[$c]['revenue'] / $totalRevenue) * 100, 1)
+                : 0.0;
+        }
+
+        return [
+            'total_revenue' => $totalRevenue,
+            'total_skus' => $rows->count(),
+            'map' => $map,
+            'summary' => $summary,
+        ];
+    }
+
+    /**
+     * Alerta de inventario estancado (>N días sin venta), priorizando riesgo de vencimiento
+     * y mayor capital inmovilizado al costo.
+     *
+     * @return Collection<int, array<string, int|float|string|bool|null>>
+     */
+    public function stagnantStockAlerts(?int $branchId = null, int $stagnantDays = 60, int $limit = 15): Collection
+    {
+        $stagnantDays = max(1, $stagnantDays);
+        $today = now()->startOfDay();
+        $since = now()->subDays($stagnantDays)->startOfDay();
+
+        $recentlySoldIds = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.order_status', 'completado')
+            ->where('orders.created_at', '>=', $since)
+            ->when($branchId !== null, fn ($q) => $q->where('orders.branch_id', $branchId))
+            ->distinct()
+            ->pluck('order_items.product_id')
+            ->all();
+
+        $stockRows = DB::table('inventory_batches')
+            ->join('products', 'products.id', '=', 'inventory_batches.product_id')
+            ->where('products.is_active', true)
+            ->where('inventory_batches.quantity', '>', 0)
+            ->where('inventory_batches.expiration_date', '>=', $today->toDateString())
+            ->when($branchId !== null, fn ($q) => $q->where('inventory_batches.branch_id', $branchId))
+            ->when(! empty($recentlySoldIds), fn ($q) => $q->whereNotIn('inventory_batches.product_id', $recentlySoldIds))
+            ->groupBy('inventory_batches.product_id')
+            ->selectRaw(
+                'inventory_batches.product_id as product_id, '
+                . 'SUM(inventory_batches.quantity) as current_stock, '
+                . 'MIN(inventory_batches.expiration_date) as min_exp, '
+                . 'SUM(inventory_batches.quantity * COALESCE(inventory_batches.cost_price, 0)) as stock_cost_value'
+            )
+            ->get();
+
+        if ($stockRows->isEmpty()) {
+            return collect();
+        }
+
+        $products = Product::query()
+            ->with(['laboratory', 'presentations', 'branchProducts'])
+            ->whereIn('id', $stockRows->pluck('product_id')->all())
+            ->get()
+            ->keyBy('id');
+
+        return $stockRows
+            ->map(function (object $row) use ($products, $today, $branchId): ?array {
+                $product = $products->get($row->product_id);
+                if (! $product) {
+                    return null;
+                }
+
+                $minExp = $row->min_exp ? Carbon::parse($row->min_exp)->startOfDay() : null;
+                $daysToExpiry = $minExp ? (int) $today->diffInDays($minExp, false) : null;
+                $isExpiryRisk = $daysToExpiry !== null && $daysToExpiry <= 90;
+                $qty = (int) $row->current_stock;
+
+                return [
+                    'product_id' => $product->id,
+                    'sku' => (string) $product->sku,
+                    'name' => (string) $product->name,
+                    'laboratory_name' => (string) ($product->laboratory?->name ?? 'Sin asignar'),
+                    'shelf_location' => $branchId ? ($product->shelfLocationForBranch($branchId) ?: '-') : ($product->shelf_location ?: '-'),
+                    'current_stock' => $qty,
+                    'stock_formatted' => $product->formatBaseUnits($qty),
+                    'stock_cost_value' => round((float) $row->stock_cost_value, 2),
+                    'min_exp' => $minExp ? $minExp->format('d/m/Y') : '-',
+                    'days_to_expiry' => $daysToExpiry,
+                    'is_expiry_risk' => $isExpiryRisk,
+                    'action_label' => $isExpiryRisk ? 'Promoción urgente (por vencer)' : 'Evaluar descuento / rotación',
+                ];
+            })
+            ->filter()
+            ->sort(function (array $a, array $b): int {
+                if ($a['is_expiry_risk'] !== $b['is_expiry_risk']) {
+                    return $a['is_expiry_risk'] ? -1 : 1;
+                }
+                if ($a['stock_cost_value'] !== $b['stock_cost_value']) {
+                    return $b['stock_cost_value'] <=> $a['stock_cost_value'];
+                }
+
+                return $b['current_stock'] <=> $a['current_stock'];
+            })
+            ->take($limit)
+            ->values();
+    }
+
+    /**
+     * Progreso real frente a las metas semanales o mensuales configuradas por sucursal.
+     *
+     * @return Collection<int, array<string, int|float|string|bool>>
+     */
+    public function branchGoalProgress(string $periodType, Carbon $start, Carbon $end, ?int $branchId = null): Collection
+    {
+        $settings = app(SystemSettingsService::class);
+        $goalKeyPrefix = $periodType === 'semanal' ? 'goal_weekly_branch_' : 'goal_monthly_branch_';
+
+        $branches = Branch::query()
+            ->where('is_active', true)
+            ->when($branchId !== null, fn ($q) => $q->whereKey($branchId))
+            ->orderBy('id')
+            ->get(['id', 'name', 'code']);
+
+        $salesByBranch = DB::table('orders')
+            ->where('order_status', 'completado')
+            ->whereBetween('created_at', [$start, $end])
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+            ->groupBy('branch_id')
+            ->pluck(DB::raw('COALESCE(SUM(total), 0)'), 'branch_id');
+
+        return $branches->map(function (Branch $branch) use ($settings, $goalKeyPrefix, $salesByBranch): array {
+            $goal = round(max(0, $settings->getFloat($goalKeyPrefix . $branch->id, 0.0)), 2);
+            $actual = round((float) ($salesByBranch[$branch->id] ?? 0.0), 2);
+            $pct = $goal > 0 ? round(($actual / $goal) * 100, 1) : 0.0;
+
+            return [
+                'branch_id' => $branch->id,
+                'branch_name' => (string) $branch->name,
+                'branch_code' => (string) $branch->code,
+                'goal' => $goal,
+                'actual' => $actual,
+                'pct' => $pct,
+                'bar_pct' => min(100.0, $pct),
+                'remaining' => max(0.0, round($goal - $actual, 2)),
+                'achieved' => $goal > 0 && $actual >= $goal,
+            ];
+        })->values();
+    }
 }

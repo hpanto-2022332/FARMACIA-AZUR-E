@@ -115,18 +115,65 @@
                     <input type="number" min="3" wire:model="expiryDaysNotice" style="width: 100%; border-radius: 0.55rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.7rem; font-size: 0.86rem; background: transparent;" />
                 </div>
             </div>
+        </x-filament::section>
 
-            <div style="display: flex; justify-content: flex-end; margin-top: 1rem;">
-                <x-filament::button wire:click="saveParameters" color="primary">
-                    Guardar parámetros del sistema
-                </x-filament::button>
+        {{-- Sección 3: Inteligencia comercial, compras y metas por sucursal --}}
+        <x-filament::section>
+            <x-slot name="heading">
+                3. Inteligencia Comercial, Compras y Metas por Sucursal
+            </x-slot>
+
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.9rem;">
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">
+                            Días de cobertura (sugerencia de compra)
+                        </label>
+                        <input type="number" min="1" max="120" wire:model="reorderCoverageDays" style="width: 100%; border-radius: 0.55rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.7rem; font-size: 0.86rem; background: transparent;" />
+                        <div style="font-size: 0.73rem; opacity: 0.72; margin-top: 0.2rem;">Ej. 14 días = sugerir stock para cubrir 2 semanas según ventas.</div>
+                    </div>
+
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem;">
+                            Días sin venta (inventario estancado)
+                        </label>
+                        <input type="number" min="7" max="365" wire:model="stagnantStockDays" style="width: 100%; border-radius: 0.55rem; border: 1px solid #CBD5E1; padding: 0.48rem 0.7rem; font-size: 0.86rem; background: transparent;" />
+                        <div style="font-size: 0.73rem; opacity: 0.72; margin-top: 0.2rem;">Productos con stock que no venden en este plazo saldrán en alerta.</div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.9rem;">
+                    @foreach ($this->activeBranches as $branch)
+                        <div style="border: 1px solid rgba(56, 109, 195, 0.22); border-radius: 0.65rem; padding: 0.75rem 0.9rem;">
+                            <div style="font-size: 0.84rem; font-weight: 700; margin-bottom: 0.55rem;">
+                                {{ $branch->name }} ({{ $branch->code }})
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;">
+                                <div>
+                                    <label style="display: block; font-size: 0.76rem; font-weight: 600; margin-bottom: 0.2rem;">Meta semanal (Q)</label>
+                                    <input type="number" step="0.01" min="0" wire:model="weeklyGoals.{{ $branch->id }}" style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.42rem 0.6rem; font-size: 0.84rem; background: transparent;" />
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.76rem; font-weight: 600; margin-bottom: 0.2rem;">Meta mensual (Q)</label>
+                                    <input type="number" step="0.01" min="0" wire:model="monthlyGoals.{{ $branch->id }}" style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.42rem 0.6rem; font-size: 0.84rem; background: transparent;" />
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div style="display: flex; justify-content: flex-end;">
+                    <x-filament::button wire:click="saveParameters" color="primary">
+                        Guardar parámetros del sistema
+                    </x-filament::button>
+                </div>
             </div>
         </x-filament::section>
 
-        {{-- Sección 3: Editor de guías e instrucciones de cada pantalla --}}
+        {{-- Sección 4: Editor de guías e instrucciones de cada pantalla --}}
         <x-filament::section>
             <x-slot name="heading">
-                3. Editar Guías e Instrucciones de cada Pantalla
+                4. Editar Guías e Instrucciones de cada Pantalla
             </x-slot>
 
             <div style="display: flex; flex-direction: column; gap: 0.85rem;">

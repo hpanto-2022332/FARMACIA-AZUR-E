@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Branch;
 use App\Services\SystemSettingsService;
 use App\Support\PageGuides;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use UnitEnum;
 
@@ -44,6 +46,16 @@ class SystemSettingsPage extends Page
 
     public int $expiryDaysNotice = 90;
 
+    public int $reorderCoverageDays = 14;
+
+    public int $stagnantStockDays = 60;
+
+    /** @var array<int, string> */
+    public array $weeklyGoals = [];
+
+    /** @var array<int, string> */
+    public array $monthlyGoals = [];
+
     public string $posCashierNotice = '';
 
     public string $receiptFooterMessage = '';
@@ -75,10 +87,24 @@ class SystemSettingsPage extends Page
         $this->expiryDaysCritical = max(1, $settings->getInt('expiry_days_critical', 30));
         $this->expiryDaysWarning = max($this->expiryDaysCritical + 1, $settings->getInt('expiry_days_warning', 60));
         $this->expiryDaysNotice = max($this->expiryDaysWarning + 1, $settings->getInt('expiry_days_notice', 90));
+        $this->reorderCoverageDays = max(1, $settings->getInt('reorder_coverage_days', 14));
+        $this->stagnantStockDays = max(7, $settings->getInt('stagnant_stock_days', 60));
+
+        foreach ($this->activeBranches as $branch) {
+            $this->weeklyGoals[$branch->id] = number_format($settings->getFloat("goal_weekly_branch_{$branch->id}", 0.0), 2, '.', '');
+            $this->monthlyGoals[$branch->id] = number_format($settings->getFloat("goal_monthly_branch_{$branch->id}", 0.0), 2, '.', '');
+        }
+
         $this->posCashierNotice = (string) $settings->get('pos_cashier_notice', '');
         $this->receiptFooterMessage = (string) $settings->get('receipt_footer_message', '¡Gracias por su preferencia! Tu salud, nuestra prioridad.');
 
         $this->loadSelectedGuide();
+    }
+
+    #[Computed]
+    public function activeBranches(): Collection
+    {
+        return Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'code']);
     }
 
     /**
@@ -114,7 +140,7 @@ class SystemSettingsPage extends Page
         $warning = max($critical + 1, (int) $this->expiryDaysWarning);
         $notice = max($warning + 1, (int) $this->expiryDaysNotice);
 
-        app(SystemSettingsService::class)->setMany([
+        $values = [
             'default_units_per_blister' => max(1, (int) $this->defaultUnitsPerBlister),
             'default_blisters_per_box' => max(1, (int) $this->defaultBlistersPerBox),
             'default_sobres_per_box' => max(1, (int) $this->defaultSobresPerBox),
@@ -124,9 +150,18 @@ class SystemSettingsPage extends Page
             'expiry_days_critical' => $critical,
             'expiry_days_warning' => $warning,
             'expiry_days_notice' => $notice,
+            'reorder_coverage_days' => max(1, (int) $this->reorderCoverageDays),
+            'stagnant_stock_days' => max(7, (int) $this->stagnantStockDays),
             'pos_cashier_notice' => trim($this->posCashierNotice),
             'receipt_footer_message' => trim($this->receiptFooterMessage),
-        ], 'general');
+        ];
+
+        foreach ($this->activeBranches as $branch) {
+            $values["goal_weekly_branch_{$branch->id}"] = round(max(0, (float) ($this->weeklyGoals[$branch->id] ?? 0)), 2);
+            $values["goal_monthly_branch_{$branch->id}"] = round(max(0, (float) ($this->monthlyGoals[$branch->id] ?? 0)), 2);
+        }
+
+        app(SystemSettingsService::class)->setMany($values, 'general');
 
         $this->expiryDaysCritical = $critical;
         $this->expiryDaysWarning = $warning;

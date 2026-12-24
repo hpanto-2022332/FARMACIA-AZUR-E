@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Branch;
 use App\Services\SalesAnalyticsService;
+use App\Services\SystemSettingsService;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Pages\Page;
@@ -93,7 +94,12 @@ class SalesAnalyticsPage extends Page
             $this->leastSellingProducts,
             $this->topLaboratories,
             $this->cashierPerformance,
+            $this->branchGoals,
+            $this->abcData,
+            $this->reorderList,
+            $this->stagnantList,
             $this->exportSalesUrl,
+            $this->exportReorderUrl,
         );
     }
 
@@ -275,6 +281,67 @@ class SalesAnalyticsPage extends Page
     }
 
     #[Computed]
+    public function reorderCoverageDays(): int
+    {
+        return max(1, app(SystemSettingsService::class)->getInt('reorder_coverage_days', 14));
+    }
+
+    #[Computed]
+    public function stagnantStockDays(): int
+    {
+        return max(7, app(SystemSettingsService::class)->getInt('stagnant_stock_days', 60));
+    }
+
+    #[Computed]
+    public function branchGoals(): Collection
+    {
+        $p = $this->period;
+
+        return app(SalesAnalyticsService::class)->branchGoalProgress(
+            $this->periodType,
+            $p['start'],
+            $p['end'],
+            $this->resolvedBranchId()
+        );
+    }
+
+    /**
+     * @return array{total_revenue: float, total_skus: int, map: array<int, string>, summary: array<string, array{count: int, revenue: float, pct: float}>}
+     */
+    #[Computed]
+    public function abcData(): array
+    {
+        $p = $this->period;
+
+        return app(SalesAnalyticsService::class)->abcClassification(
+            $p['start'],
+            $p['end'],
+            $this->resolvedBranchId()
+        );
+    }
+
+    #[Computed]
+    public function reorderList(): Collection
+    {
+        return app(SalesAnalyticsService::class)->reorderSuggestions(
+            $this->resolvedBranchId(),
+            $this->reorderCoverageDays,
+            30,
+            15
+        );
+    }
+
+    #[Computed]
+    public function stagnantList(): Collection
+    {
+        return app(SalesAnalyticsService::class)->stagnantStockAlerts(
+            $this->resolvedBranchId(),
+            $this->stagnantStockDays,
+            15
+        );
+    }
+
+    #[Computed]
     public function exportSalesUrl(): string
     {
         $p = $this->period;
@@ -284,6 +351,18 @@ class SalesAnalyticsPage extends Page
             'date_to' => $p['end']->toDateString(),
         ];
 
+        $branchId = $this->resolvedBranchId();
+        if ($branchId !== null) {
+            $params['branch_id'] = $branchId;
+        }
+
+        return route('inventory.export.excel', $params);
+    }
+
+    #[Computed]
+    public function exportReorderUrl(): string
+    {
+        $params = ['scope' => 'reorden'];
         $branchId = $this->resolvedBranchId();
         if ($branchId !== null) {
             $params['branch_id'] = $branchId;

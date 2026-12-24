@@ -38,8 +38,8 @@ class InventoryExportController extends Controller
 
         $scope = (string) ($validated['scope'] ?? 'todo');
 
-        if (in_array($scope, ['vendido', 'registro_total'], true) && ! $user->canViewInternalSales()) {
-            abort(403, 'Solo el Super Administrador puede exportar reportes de ventas internas.');
+        if (in_array($scope, ['vendido', 'reorden', 'registro_total'], true) && ! $user->canViewInternalSales()) {
+            abort(403, 'Solo el Super Administrador puede exportar reportes de ventas o sugerencias de compra.');
         }
 
         $branchId = $user->hasGlobalBranchAccess()

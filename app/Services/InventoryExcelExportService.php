@@ -25,6 +25,7 @@ class InventoryExcelExportService
         'agotados',
         'por_vencer',
         'vendido',
+        'reorden',
         'registro_bodega',
         'registro_total',
     ];
@@ -36,6 +37,7 @@ class InventoryExcelExportService
         'agotados' => 'Solo Productos Agotados (0 Existencias)',
         'por_vencer' => 'Solo Lotes Próximos a Vencer o Vencidos',
         'vendido' => 'Solo Lo Vendido (Resumen y Detalle)',
+        'reorden' => 'Sugerencia Automática de Compra (Qué Pedir)',
         'registro_bodega' => 'Registro Completo de Bodega (Inventario + Lotes + Kardex)',
         'registro_total' => 'Registro Total (Inventario + Lotes + Vendido + Kardex)',
     ];
@@ -47,6 +49,7 @@ class InventoryExcelExportService
         'agotados' => 'Agotados',
         'por_vencer' => 'PorVencer',
         'vendido' => 'LoVendido',
+        'reorden' => 'SugerenciaCompra',
         'registro_bodega' => 'RegistroBodega',
         'registro_total' => 'RegistroTotal',
     ];
@@ -136,7 +139,7 @@ class InventoryExcelExportService
 
         // 2. Hoja de Lotes y Vencimientos
         $shouldBuildBatches = in_array($scope, ['por_vencer', 'registro_bodega', 'registro_total'], true)
-            || ($includeBatches && $scope !== 'vendido');
+            || ($includeBatches && ! in_array($scope, ['vendido', 'reorden'], true));
 
         if ($shouldBuildBatches) {
             $this->buildBatchesSheet(
@@ -147,6 +150,11 @@ class InventoryExcelExportService
                 $categoryId,
                 $subtitle
             );
+        }
+
+        // 2b. Hoja de Sugerencia Automática de Compra (Qué pedir)
+        if ($scope === 'reorden') {
+            $this->buildReorderSheet($xlsx, $branchId, $subtitle);
         }
 
         // 3. Hojas de Lo Vendido (Resumen + Detalle) — solo cuando el controlador ya verificó Super Admin
@@ -840,5 +848,90 @@ class InventoryExcelExportService
         if ($movements->count() >= $limit) {
             $xlsx->setCellString($sheet, $row, 1, "Nota: se muestran los {$limit} movimientos más recientes. Usa filtros de fecha para rangos específicos.", XlsxWorkbookBuilder::STYLE_META);
         }
+    }
+
+    protected function buildReorderSheet(
+        XlsxWorkbookBuilder $xlsx,
+        ?int $branchId,
+        string $subtitle
+    ): void {
+        $sheet = $xlsx->addSheet('Sugerencia de Compra');
+        $coverageDays = max(1, $this->settingsService->getInt('reorder_coverage_days', 14));
+
+        $rows = app(SalesAnalyticsService::class)
+            ->reorderSuggestions($branchId, $coverageDays, 30, 500)
+            ->sort(function (array $a, array $b): int {
+                $cmp = strcmp($a['laboratory_name'], $b['laboratory_name']);
+
+                return $cmp !== 0 ? $cmp : ($b['suggested_units'] <=> $a['suggested_units']);
+            })
+            ->values();
+
+        $headers = [
+            'Casa Farmacéutica',
+            'SKU',
+            'Medicamento',
+            'Stock Actual (u.)',
+            'Stock Legible',
+            'Vendido 30d (u.)',
+            'Días Cobertura',
+            'Stock Objetivo (u.)',
+            'Pedir Sugerido (u.)',
+            'Pedir Legible (Cajas/Blísters/U.)',
+            'Costo Unit. Est. (Q)',
+            'Inversión Estimada (Q)',
+        ];
+        $lastCol = count($headers);
+        $xlsx->setColumnWidths($sheet, [
+            1 => 24, 2 => 15, 3 => 34, 4 => 15, 5 => 22, 6 => 15,
+            7 => 15, 8 => 16, 9 => 16, 10 => 26, 11 => 16, 12 => 18,
+        ]);
+        $xlsx->applyBrandHeader(
+            $sheet,
+            "SUGERENCIA AUTOMÁTICA DE COMPRA (COBERTURA {$coverageDays} DÍAS)",
+            $subtitle,
+            $lastCol
+        );
+
+        $headerRow = 6;
+        $xlsx->setRowHeight($sheet, $headerRow, 28);
+        foreach ($headers as $idx => $label) {
+            $xlsx->setCellString($sheet, $headerRow, $idx + 1, $label, XlsxWorkbookBuilder::STYLE_TABLE_HEADER);
+        }
+
+        $r = 7;
+        $sumUnits = 0;
+        $sumCost = 0.0;
+
+        foreach ($rows as $item) {
+            $isZebra = (($r - 7) % 2) === 1;
+            $textStyle = $isZebra ? XlsxWorkbookBuilder::STYLE_ZEBRA_TEXT : XlsxWorkbookBuilder::STYLE_NORMAL;
+            $currStyle = $isZebra ? XlsxWorkbookBuilder::STYLE_ZEBRA_CURRENCY : XlsxWorkbookBuilder::STYLE_CURRENCY;
+            $urgentStyle = $item['current_stock'] === 0 ? XlsxWorkbookBuilder::STYLE_DANGER_TEXT : $textStyle;
+
+            $xlsx->setCellString($sheet, $r, 1, $item['laboratory_name'], $textStyle);
+            $xlsx->setCellString($sheet, $r, 2, $item['sku'], $textStyle);
+            $xlsx->setCellString($sheet, $r, 3, $item['name'], $textStyle);
+            $xlsx->setCellNumber($sheet, $r, 4, (int) $item['current_stock'], $urgentStyle);
+            $xlsx->setCellString($sheet, $r, 5, $item['current_stock_formatted'], $urgentStyle);
+            $xlsx->setCellNumber($sheet, $r, 6, (int) $item['sold_30d'], $textStyle);
+            $xlsx->setCellString($sheet, $r, 7, $item['days_of_cover'] !== null ? ($item['days_of_cover'] . ' días') : 'Sin venta', $textStyle);
+            $xlsx->setCellNumber($sheet, $r, 8, (int) $item['target_stock'], $textStyle);
+            $xlsx->setCellNumber($sheet, $r, 9, (int) $item['suggested_units'], $textStyle);
+            $xlsx->setCellString($sheet, $r, 10, $item['suggested_formatted'], $textStyle);
+            $xlsx->setCellNumber($sheet, $r, 11, (float) $item['avg_cost'], $currStyle);
+            $xlsx->setCellNumber($sheet, $r, 12, (float) $item['estimated_cost'], $currStyle);
+
+            $sumUnits += (int) $item['suggested_units'];
+            $sumCost += (float) $item['estimated_cost'];
+            $r++;
+        }
+
+        for ($col = 1; $col <= $lastCol; $col++) {
+            $xlsx->setCellString($sheet, $r, $col, '', XlsxWorkbookBuilder::STYLE_TOTAL_TEXT);
+        }
+        $xlsx->setCellString($sheet, $r, 1, 'TOTAL (' . $rows->count() . ' productos a pedir)', XlsxWorkbookBuilder::STYLE_TOTAL_TEXT);
+        $xlsx->setCellNumber($sheet, $r, 9, $sumUnits, XlsxWorkbookBuilder::STYLE_TOTAL_TEXT);
+        $xlsx->setCellNumber($sheet, $r, 12, round($sumCost, 2), XlsxWorkbookBuilder::STYLE_TOTAL_CURRENCY);
     }
 }

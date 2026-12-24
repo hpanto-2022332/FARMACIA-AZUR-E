@@ -30,6 +30,8 @@ class SystemSettingsService
             'expiry_days_critical' => 30,
             'expiry_days_warning' => 60,
             'expiry_days_notice' => 90,
+            'reorder_coverage_days' => 14,
+            'stagnant_stock_days' => 60,
             'pos_cashier_notice' => '',
             'receipt_footer_message' => '¡Gracias por su preferencia! Tu salud, nuestra prioridad.',
         ];
