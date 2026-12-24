@@ -94,6 +94,7 @@ class BranchAndUserSeeder extends Seeder
         }
 
         $effectiveStaffPassword = $staffPassword ?: 'Empleada123*';
+        $effectiveSupervisorPassword = $staffPassword ?: 'Supervisora123*';
 
         $empleadas = [
             ['email' => 'empleada1@farmacia-azure.com', 'username' => 'empleada1', 'name' => 'Empleada 1 (Sumpango)', 'branch_id' => $sumpango->id],
@@ -132,7 +133,7 @@ class BranchAndUserSeeder extends Seeder
                     'branch_id' => null,
                     'name' => $supRow['name'],
                     'username' => $supRow['username'],
-                    'password' => $effectiveStaffPassword,
+                    'password' => $effectiveSupervisorPassword,
                     'is_active' => true,
                 ]
             );
