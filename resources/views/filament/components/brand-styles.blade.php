@@ -171,53 +171,11 @@
         box-shadow: none !important;
     }
 
-    /* Enlaces del menú lateral: cristal limpio + reflejo de espejo al pasar el cursor */
+    /* Enlaces del menú lateral: glassmorphism limpio (sin efecto espejo) */
     .fi-sidebar-item > .fi-sidebar-item-btn {
-        position: relative;
-        overflow: hidden;
         border-radius: 0.65rem;
         border: 1px solid transparent;
-        transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.15s ease;
-    }
-
-    .fi-sidebar-item > .fi-sidebar-item-btn > * {
-        position: relative;
-        z-index: 2;
-    }
-
-    .fi-sidebar-item > .fi-sidebar-item-btn::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.24s ease;
-        background: radial-gradient(
-            130px circle at var(--mx, 50%) var(--my, 50%),
-            var(--azur-mirror-spot) 0%,
-            transparent 70%
-        );
-    }
-
-    .fi-sidebar-item > .fi-sidebar-item-btn::after {
-        content: '';
-        position: absolute;
-        top: -40%;
-        left: -65%;
-        width: 48%;
-        height: 180%;
-        z-index: 1;
-        pointer-events: none;
-        opacity: 0;
-        background: linear-gradient(
-            115deg,
-            transparent 0%,
-            var(--azur-mirror-streak) 50%,
-            transparent 100%
-        );
-        transform: translate3d(-30%, 0, 0) rotate(8deg);
-        transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+        transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
     }
 
     .fi-sidebar-item > .fi-sidebar-item-btn:hover {
@@ -228,15 +186,6 @@
 
     html.dark .fi-sidebar-item > .fi-sidebar-item-btn:hover {
         background: rgba(255, 255, 255, 0.07) !important;
-    }
-
-    .fi-sidebar-item > .fi-sidebar-item-btn:hover::before {
-        opacity: 1;
-    }
-
-    .fi-sidebar-item > .fi-sidebar-item-btn:hover::after {
-        opacity: 1;
-        transform: translate3d(340%, 0, 0) rotate(8deg);
     }
 
     .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
@@ -250,16 +199,38 @@
         box-shadow: inset 3px 0 0 var(--azur-cyan), var(--azur-glass-highlight), 0 6px 16px -12px rgba(2, 6, 23, 0.55);
     }
 
-    /* Secciones y tablas sin backdrop-filter para scroll rápido y nítido */
-    .fi-section,
+    /* Secciones contenidas y tablas sin backdrop-filter para scroll rápido y nítido */
+    .fi-section:not(.fi-section-not-contained),
     .fi-ta-ctn {
         background-color: var(--azur-glass-bg-surface) !important;
         border: 1px solid var(--azur-glass-border) !important;
         box-shadow: var(--azur-glass-highlight), var(--azur-glass-shadow) !important;
     }
 
-    /* Tarjetas de KPI en cristal esmerilado con efecto espejo al pasar el cursor */
+    /* Contenedores sin caja (ej. Resumen Operativo de Inventario): sin borde apretado */
+    .fi-section.fi-section-not-contained {
+        background-color: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .fi-section.fi-section-not-contained > .fi-section-header {
+        padding: 0 0 1rem 0.15rem !important;
+    }
+
+    .fi-wi-stats-overview .fi-sc-grid,
+    .fi-wi-stats-overview-stats-ctn {
+        gap: 1.25rem !important;
+    }
+
+    /* Tarjetas del Dashboard (KPIs y bienvenida): cristal esmerilado + efecto espejo */
     .fi-wi-stats-overview-stat {
+        padding: 1.35rem 1.45rem !important;
+        border-radius: 1rem !important;
+    }
+
+    .fi-wi-stats-overview-stat,
+    .azur-dashboard-mirror {
         position: relative;
         overflow: hidden;
         background-color: var(--azur-glass-bg) !important;
@@ -270,12 +241,14 @@
         transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .fi-wi-stats-overview-stat > * {
+    .fi-wi-stats-overview-stat > *,
+    .azur-dashboard-mirror > * {
         position: relative;
         z-index: 2;
     }
 
-    .fi-wi-stats-overview-stat::before {
+    .fi-wi-stats-overview-stat::before,
+    .azur-dashboard-mirror::before {
         content: '';
         position: absolute;
         inset: 0;
@@ -290,7 +263,8 @@
         );
     }
 
-    .fi-wi-stats-overview-stat::after {
+    .fi-wi-stats-overview-stat::after,
+    .azur-dashboard-mirror::after {
         content: '';
         position: absolute;
         top: -45%;
@@ -310,17 +284,20 @@
         transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
     }
 
-    .fi-wi-stats-overview-stat:hover {
+    .fi-wi-stats-overview-stat:hover,
+    .azur-dashboard-mirror:hover {
         transform: translateY(-2px);
         border-color: var(--azur-glass-border-strong) !important;
         box-shadow: var(--azur-glass-highlight), var(--azur-glass-shadow-hover) !important;
     }
 
-    .fi-wi-stats-overview-stat:hover::before {
+    .fi-wi-stats-overview-stat:hover::before,
+    .azur-dashboard-mirror:hover::before {
         opacity: 1;
     }
 
-    .fi-wi-stats-overview-stat:hover::after {
+    .fi-wi-stats-overview-stat:hover::after,
+    .azur-dashboard-mirror:hover::after {
         opacity: 1;
         transform: translate3d(340%, 0, 0) rotate(8deg);
     }
@@ -347,44 +324,10 @@
         box-shadow: 0 0 0 3px rgba(3, 197, 204, 0.18) !important;
     }
 
-    /* Botones con Neumorphism suave + brillo espejo sutil (sin will-change global) */
+    /* Botones con Neumorphism suave / glassmorphism (sin efecto espejo) */
     .fi-btn {
-        position: relative;
-        overflow: hidden;
         border-radius: 0.72rem !important;
         transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease, border-color 0.16s ease;
-    }
-
-    .fi-btn.fi-color-primary:not(.fi-outlined)::after,
-    .fi-btn.fi-color-info:not(.fi-outlined)::after,
-    .fi-btn.fi-color-success:not(.fi-outlined)::after,
-    .fi-btn.fi-color-warning:not(.fi-outlined)::after,
-    .fi-btn.fi-color-danger:not(.fi-outlined)::after {
-        content: '';
-        position: absolute;
-        top: -45%;
-        left: -65%;
-        width: 48%;
-        height: 190%;
-        pointer-events: none;
-        opacity: 0;
-        background: linear-gradient(
-            115deg,
-            transparent 0%,
-            rgba(255, 255, 255, 0.30) 50%,
-            transparent 100%
-        );
-        transform: translate3d(-30%, 0, 0) rotate(8deg);
-        transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
-    }
-
-    .fi-btn.fi-color-primary:not(.fi-outlined):hover:not(:disabled)::after,
-    .fi-btn.fi-color-info:not(.fi-outlined):hover:not(:disabled)::after,
-    .fi-btn.fi-color-success:not(.fi-outlined):hover:not(:disabled)::after,
-    .fi-btn.fi-color-warning:not(.fi-outlined):hover:not(:disabled)::after,
-    .fi-btn.fi-color-danger:not(.fi-outlined):hover:not(:disabled)::after {
-        opacity: 1;
-        transform: translate3d(340%, 0, 0) rotate(8deg);
     }
 
     .fi-btn.fi-color-gray,
@@ -529,21 +472,22 @@
     @media (prefers-reduced-motion: reduce) {
         .fi-btn,
         .fi-wi-stats-overview-stat,
+        .azur-dashboard-mirror,
         .fi-sidebar-item > .fi-sidebar-item-btn {
             transition: none !important;
         }
 
-        .fi-btn::after,
         .fi-wi-stats-overview-stat::before,
         .fi-wi-stats-overview-stat::after,
-        .fi-sidebar-item > .fi-sidebar-item-btn::before,
-        .fi-sidebar-item > .fi-sidebar-item-btn::after {
+        .azur-dashboard-mirror::before,
+        .azur-dashboard-mirror::after {
             display: none !important;
         }
 
         .fi-btn:hover,
         .fi-btn:active,
-        .fi-wi-stats-overview-stat:hover {
+        .fi-wi-stats-overview-stat:hover,
+        .azur-dashboard-mirror:hover {
             transform: none !important;
         }
     }
@@ -599,7 +543,7 @@
             return;
         }
 
-        const selector = '.fi-sidebar-item-btn, .fi-wi-stats-overview-stat, .fi-btn';
+        const selector = '.fi-wi-stats-overview-stat, .azur-dashboard-mirror';
         let rafId = null;
         let pendingTarget = null;
         let pendingX = 0;

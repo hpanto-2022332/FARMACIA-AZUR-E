@@ -35,8 +35,14 @@ class Branch extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => Cache::forget('azur_home_active_branches'));
-        static::deleted(fn () => Cache::forget('azur_home_active_branches'));
+        static::saved(function (): void {
+            Cache::forget('azur_home_active_branches_v2');
+            Cache::forget('azur_home_active_branches');
+        });
+        static::deleted(function (): void {
+            Cache::forget('azur_home_active_branches_v2');
+            Cache::forget('azur_home_active_branches');
+        });
     }
 
     /**

@@ -14,10 +14,18 @@ class HomeController extends Controller
      */
     public function index(): View
     {
-        $branches = Cache::remember('azur_home_active_branches', 300, fn () => Branch::query()
+        $branches = Cache::remember('azur_home_active_branches_v2', 300, static fn (): array => Branch::query()
             ->where('is_active', true)
             ->orderBy('id')
-            ->get());
+            ->get(['id', 'code', 'name', 'address', 'phone'])
+            ->map(static fn (Branch $branch): array => [
+                'id' => $branch->id,
+                'code' => (string) $branch->code,
+                'name' => (string) $branch->name,
+                'address' => $branch->address ? (string) $branch->address : null,
+                'phone' => $branch->phone ? (string) $branch->phone : null,
+            ])
+            ->all());
 
         return view('home', [
             'branches' => $branches,

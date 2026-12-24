@@ -1,5 +1,5 @@
 <x-filament-widgets::widget>
-    <x-filament::section>
+    <x-filament::section class="azur-dashboard-mirror">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;">
             <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
                 {{-- Avatar con iniciales del empleado usando el degradado corporativo AZUR-E --}}
