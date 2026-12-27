@@ -171,7 +171,9 @@ class PosCashierPage extends Page
     #[Computed]
     public function canViewInternalTicket(): bool
     {
-        return auth()->user()?->canViewInternalSales() ?? false;
+        $user = auth()->user();
+
+        return $user !== null && ($user->hasGlobalBranchAccess() || $user->branch_id !== null);
     }
 
     #[Computed]

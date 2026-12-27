@@ -23,6 +23,7 @@
                         <th style="padding: 0.45rem; text-align: right;">Descuento</th>
                         <th style="padding: 0.45rem; text-align: right;">Total</th>
                         <th style="padding: 0.45rem;">Estado</th>
+                        <th style="padding: 0.45rem; text-align: center;">Recibo</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -53,6 +54,15 @@
                                 Q{{ number_format((float) $order->total, 2) }}
                             </td>
                             <td style="padding: 0.45rem;">{{ ucfirst($order->order_status) }}</td>
+                            <td style="padding: 0.45rem; text-align: center; white-space: nowrap;">
+                                <a
+                                    href="{{ route('pos.orders.receipt', $order) }}"
+                                    target="_blank"
+                                    style="display: inline-block; padding: 0.22rem 0.55rem; border-radius: 0.4rem; background: rgba(56, 109, 195, 0.16); border: 1px solid rgba(56, 109, 195, 0.45); color: #386DC3; font-weight: 600; font-size: 0.75rem; text-decoration: none;"
+                                >
+                                    Imprimir recibo
+                                </a>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

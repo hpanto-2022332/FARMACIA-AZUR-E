@@ -118,7 +118,7 @@
             <div><span class="bold">Certificación:</span> {{ $invoice->fel_certified_at?->format('d/m/Y H:i:s') }}</div>
         @else
             <div class="center bold" style="font-size: 11px;">
-                COMPROBANTE INTERNO (NO FISCAL)
+                RECIBO DE COMPRA (NO FISCAL)
             </div>
         @endif
 
@@ -220,14 +220,14 @@
             @if ($isFelCertified)
                 Factura Electrónica FEL — {{ app(\App\Services\SystemSettingsService::class)->get('receipt_footer_message', '¡Gracias por su compra!') }}
             @else
-                Documento interno de control — Pendiente de certificación FEL.<br>
+                Comprobante de compra — No sustituye factura FEL.<br>
                 {{ app(\App\Services\SystemSettingsService::class)->get('receipt_footer_message', '¡Gracias por su preferencia!') }}
             @endif
         </div>
     </div>
 
     <div class="actions">
-        <button type="button" class="btn btn-print" onclick="window.print()">Imprimir Ticket</button>
+        <button type="button" class="btn btn-print" onclick="window.print()">Imprimir Recibo</button>
         <a href="{{ url('/admin/pos-cashier-page') }}" class="btn btn-back">Volver al POS</a>
     </div>
 </body>

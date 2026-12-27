@@ -793,4 +793,82 @@ class PharmacyCoreFlowsTest extends TestCase
         $this->assertFalse($unassignedEmployee->canAccessBranch($this->sumpango->id));
         $this->assertFalse($unassignedEmployee->canAccessPanel(Panel::make()->id('admin')));
     }
+
+    public function test_employee_can_print_own_branch_receipt_but_not_other_employee_or_branch(): void
+    {
+        $empleadaGua = User::create([
+            'name' => 'Empleada GUA',
+            'username' => 'empleada_gua_rec',
+            'email' => 'emp_gua_rec@test.local',
+            'password' => 'Secret123!',
+            'branch_id' => $this->guatemala->id,
+            'is_active' => true,
+        ]);
+        $empleadaGua->syncRoles(['empleada']);
+
+        [$product, $pres] = $this->createProductWithPresentation('Vitamina B12', 25.00);
+        InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $product->id,
+            'batch_number' => 'L-REC-SUM',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 20,
+            'cost_price' => 10,
+        ]);
+        InventoryBatch::create([
+            'branch_id' => $this->guatemala->id,
+            'product_id' => $product->id,
+            'batch_number' => 'L-REC-GUA',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 20,
+            'cost_price' => 10,
+        ]);
+
+        $cashService = app(CashSessionService::class);
+        $orderService = app(OrderService::class);
+
+        $cashService->openSession($this->sumpango->id, $this->empleadaSum->id, 0);
+        $orderOwn = $orderService->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 25.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $pres->id, 'quantity' => 1]],
+        ], $this->empleadaSum->id);
+
+        $cashService->openSession($this->sumpango->id, $this->superAdmin->id, 0);
+        $orderAdmin = $orderService->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 25.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $pres->id, 'quantity' => 1]],
+        ], $this->superAdmin->id);
+
+        $cashService->openSession($this->guatemala->id, $empleadaGua->id, 0);
+        $orderOtherBranch = $orderService->processPosSale([
+            'branch_id' => $this->guatemala->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 25.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $pres->id, 'quantity' => 1]],
+        ], $empleadaGua->id);
+
+        // Empleada puede imprimir su propio recibo de su sede, NO el de otro cajero ni otra sede.
+        $this->actingAs($this->empleadaSum)
+            ->get(route('pos.orders.receipt', $orderOwn))
+            ->assertOk()
+            ->assertSee('RECIBO DE COMPRA')
+            ->assertSee('Imprimir Recibo');
+
+        $this->actingAs($this->empleadaSum)
+            ->get(route('pos.orders.receipt', $orderAdmin))
+            ->assertForbidden();
+
+        $this->actingAs($this->empleadaSum)
+            ->get(route('pos.orders.receipt', $orderOtherBranch))
+            ->assertForbidden();
+
+        // Super Admin puede imprimir todos.
+        $this->actingAs($this->superAdmin)
+            ->get(route('pos.orders.receipt', $orderOwn))
+            ->assertOk();
+        $this->actingAs($this->superAdmin)
+            ->get(route('pos.orders.receipt', $orderOtherBranch))
+            ->assertOk();
+    }
 }
