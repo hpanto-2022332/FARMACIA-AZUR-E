@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\DiscountResource\Pages\ManageDiscounts;
 use App\Models\Discount;
+use App\Models\InventoryBatch;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -14,6 +15,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -21,6 +23,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -32,11 +35,11 @@ class DiscountResource extends Resource
 
     protected static string | UnitEnum | null $navigationGroup = 'Ventas y Caja (POS)';
 
-    protected static ?string $navigationLabel = 'Descuentos Autorizados';
+    protected static ?string $navigationLabel = 'Descuentos y Ofertas';
 
-    protected static ?string $modelLabel = 'Descuento';
+    protected static ?string $modelLabel = 'Descuento / Oferta';
 
-    protected static ?string $pluralModelLabel = 'Descuentos';
+    protected static ?string $pluralModelLabel = 'Descuentos y Ofertas';
 
     protected static ?int $navigationSort = 4;
 
@@ -87,50 +90,118 @@ class DiscountResource extends Resource
         return $schema
             ->components([
                 TextInput::make('name')
-                    ->label('Nombre del descuento')
-                    ->placeholder('Ej. Adulto Mayor 10%, Promo Caja x100, Cliente frecuente')
+                    ->label('Nombre del descuento u oferta')
+                    ->placeholder('Ej. 3 blísters x Q10, 2 Sueros x Q25, Adulto Mayor 10%')
                     ->required()
                     ->maxLength(255),
                 Select::make('type')
-                    ->label('Tipo de descuento')
+                    ->label('Tipo de promoción')
                     ->options([
                         'percent' => 'Porcentaje (%)',
-                        'fixed' => 'Monto fijo (Q)',
+                        'fixed' => 'Monto fijo de rebaja (Q)',
+                        'bundle_price' => 'Oferta / Combo por cantidad y precio fijo (ej. 3 blísters x Q10)',
                     ])
                     ->default('percent')
                     ->required()
-                    ->live(),
+                    ->live()
+                    ->afterStateUpdated(function (?string $state, Set $set, Get $get): void {
+                        if ($state === 'bundle_price' && $get('scope') === 'venta') {
+                            $set('scope', 'producto');
+                        }
+                        if ($state !== 'bundle_price') {
+                            $set('bundle_quantity', null);
+                        }
+                    }),
+                TextInput::make('bundle_quantity')
+                    ->label('Cantidad del combo')
+                    ->placeholder('Ej. 3 (para 3 x Q10)')
+                    ->numeric()
+                    ->minValue(1)
+                    ->visible(fn (Get $get): bool => $get('type') === 'bundle_price')
+                    ->required(fn (Get $get): bool => $get('type') === 'bundle_price'),
                 TextInput::make('value')
-                    ->label(fn (Get $get): string => $get('type') === 'fixed' ? 'Valor (Q)' : 'Valor (%)')
+                    ->label(fn (Get $get): string => match ($get('type')) {
+                        'bundle_price' => 'Precio total del combo (Q)',
+                        'fixed' => 'Monto a descontar (Q)',
+                        default => 'Porcentaje (%)',
+                    })
                     ->numeric()
                     ->minValue(0.01)
-                    ->maxValue(fn (Get $get): int => $get('type') === 'fixed' ? 99999 : 100)
-                    ->prefix(fn (Get $get): ?string => $get('type') === 'fixed' ? 'Q' : null)
+                    ->maxValue(fn (Get $get): int => in_array($get('type'), ['fixed', 'bundle_price'], true) ? 99999 : 100)
+                    ->prefix(fn (Get $get): ?string => in_array($get('type'), ['fixed', 'bundle_price'], true) ? 'Q' : null)
                     ->suffix(fn (Get $get): ?string => $get('type') === 'percent' ? '%' : null)
                     ->required(),
                 Textarea::make('description')
                     ->label('Condición / instrucción para el personal')
-                    ->placeholder('Ej. Aplicar únicamente si el cliente presenta DPI de adulto mayor o compra 2 o más cajas.')
-                    ->helperText('Este texto aparecerá en Caja para que las empleadas sepan exactamente cuándo pueden aplicarlo.')
+                    ->placeholder('Ej. Elegir 3 blísters participantes por Q10.00 o combinar sabores de suero del lote indicado.')
+                    ->helperText('Este texto aparecerá en Caja para que las empleadas sepan exactamente cómo aplicar la oferta o descuento.')
                     ->required()
                     ->rows(2)
                     ->columnSpanFull(),
+                Select::make('branch_id')
+                    ->label('Sucursal (opcional)')
+                    ->relationship('branch', 'name')
+                    ->placeholder('Todas las sucursales')
+                    ->live()
+                    ->nullable(),
                 Select::make('scope')
                     ->label('Aplica a')
-                    ->options([
-                        'venta' => 'Toda la venta',
-                        'producto' => 'Productos específicos',
-                    ])
+                    ->options(fn (Get $get): array => $get('type') === 'bundle_price'
+                        ? [
+                            'producto' => 'Productos / sabores específicos (elegibles en Caja)',
+                            'lote' => 'Lotes específicos del inventario',
+                        ]
+                        : [
+                            'venta' => 'Toda la venta',
+                            'producto' => 'Productos / sabores específicos (elegibles en Caja)',
+                            'lote' => 'Lotes específicos del inventario',
+                        ])
                     ->default('venta')
                     ->required()
                     ->live(),
+                Select::make('pack_type')
+                    ->label('Presentación que participa (opcional)')
+                    ->options(Discount::packTypeLabels())
+                    ->placeholder('Cualquier presentación')
+                    ->nullable()
+                    ->visible(fn (Get $get): bool => $get('scope') !== 'venta')
+                    ->helperText('Ejemplo: elige "Blíster" para ofertas tipo 3 blísters x Q10.'),
                 Select::make('products')
-                    ->label('Productos que participan')
+                    ->label('Productos / sabores que participan')
                     ->relationship('products', 'name')
                     ->multiple()
                     ->searchable()
                     ->preload()
+                    ->helperText('Puedes seleccionar varios productos o sabores (ej. Suero Fresa, Suero Coco, Suero Uva) para elegirlos en Caja.')
                     ->visible(fn (Get $get): bool => $get('scope') === 'producto')
+                    ->required(fn (Get $get): bool => $get('scope') === 'producto')
+                    ->columnSpanFull(),
+                Select::make('inventoryBatches')
+                    ->label('Lotes específicos que participan')
+                    ->relationship(
+                        name: 'inventoryBatches',
+                        titleAttribute: 'batch_number',
+                        modifyQueryUsing: fn (Builder $query, Get $get) => $query
+                            ->with(['product:id,name', 'branch:id,name'])
+                            ->where('quantity', '>', 0)
+                            ->whereDate('expiration_date', '>=', now()->toDateString())
+                            ->when(filled($get('branch_id')), fn (Builder $q) => $q->where('branch_id', (int) $get('branch_id')))
+                            ->orderBy('expiration_date')
+                    )
+                    ->getOptionLabelFromRecordUsing(fn (InventoryBatch $record): string => sprintf(
+                        '%s · Lote %s · %s · Vence %s (Stock: %d u.)',
+                        $record->product?->name ?? 'Producto',
+                        $record->batch_number,
+                        $record->branch?->name ?? 'Sucursal',
+                        $record->expiration_date?->format('d/m/Y') ?? '-',
+                        (int) $record->quantity
+                    ))
+                    ->multiple()
+                    ->searchable()
+                    ->preload()
+                    ->helperText('Solo se listan lotes vigentes con existencias. En Caja se descontará exactamente del lote seleccionado.')
+                    ->visible(fn (Get $get): bool => $get('scope') === 'lote')
+                    ->required(fn (Get $get): bool => $get('scope') === 'lote')
                     ->columnSpanFull(),
                 TextInput::make('min_purchase')
                     ->label('Compra mínima (opcional)')
@@ -138,11 +209,6 @@ class DiscountResource extends Resource
                     ->prefix('Q')
                     ->minValue(0)
                     ->placeholder('0.00'),
-                Select::make('branch_id')
-                    ->label('Sucursal (opcional)')
-                    ->relationship('branch', 'name')
-                    ->placeholder('Todas las sucursales')
-                    ->nullable(),
                 DatePicker::make('starts_at')
                     ->label('Vigente desde (opcional)'),
                 DatePicker::make('ends_at')
@@ -170,9 +236,17 @@ class DiscountResource extends Resource
                     ->color('primary'),
                 TextColumn::make('scope')
                     ->label('Aplica a')
-                    ->formatStateUsing(fn (string $state): string => $state === 'producto' ? 'Productos específicos' : 'Toda la venta')
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'lote' => 'Lotes específicos',
+                        'producto' => 'Productos / sabores',
+                        default => 'Toda la venta',
+                    })
                     ->badge()
-                    ->color('info'),
+                    ->color(fn (string $state): string => match ($state) {
+                        'lote' => 'warning',
+                        'producto' => 'info',
+                        default => 'gray',
+                    }),
                 TextColumn::make('min_purchase')
                     ->label('Compra mín.')
                     ->money('GTQ')

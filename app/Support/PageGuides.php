@@ -55,7 +55,7 @@ class PageGuides
                 'summary' => 'Registra ventas rápidas únicamente de los productos con existencias en la sucursal seleccionada.',
                 'tips' => [
                     '1) Abre tu turno con el fondo inicial. 2) Escanea el código de barras o busca por nombre, uso o ubicación.',
-                    'Si el administrador creó un descuento autorizado, selecciónalo en el ticket y revisa su condición antes de cobrar.',
+                    'Si hay ofertas activas (combos, sabores o lotes específicos), elígelas en "Ofertas y Combos Disponibles" para seleccionar sabor o lote.',
                     'Al cerrar tu turno, cuenta el efectivo físico e ingrésalo en el arqueo ciego.',
                 ],
             ],
@@ -94,6 +94,7 @@ class PageGuides
                 'summary' => 'Paso 1: escribe el nombre. Paso 2: elige si es Tabletas, Cápsulas, Polvo/Sobres, Suero, Jarabe, etc. El formulario solo te mostrará las opciones que sí aplican a ese producto.',
                 'tips' => [
                     'Para Tabletas o Cápsulas podrás indicar unidades por blíster y blísters por caja. Para Sueros, Jarabes o Cremas solo ingresa cuántos frascos/tubos hay.',
+                    'Puedes crear o editar una Categoría o Casa Farmacéutica directamente desde el botón "+" / lápiz dentro del formulario sin salir de aquí.',
                     'Usa el botón "Ingresar existencias" en cada fila para sumar stock nuevo en cualquier momento.',
                     'Usa "Precios" en cada fila para cambiar precios rápido. Solo el Super Admin puede eliminar productos sin ventas.',
                 ],
@@ -123,10 +124,12 @@ class PageGuides
                 ],
             ],
             'filament.admin.resources.discounts.index' => [
-                'title' => 'Descuentos Autorizados',
-                'summary' => 'Crea promociones o descuentos por porcentaje o monto fijo con una instrucción clara que verán las empleadas en Caja.',
+                'title' => 'Descuentos y Ofertas',
+                'summary' => 'Crea descuentos (%) o monto fijo, y ofertas por combo y precio fijo (ej. 3 blísters x Q10 o 2 sueros x Q25) eligiendo productos/sabores o lotes específicos.',
                 'tips' => [
-                    'Solo el Super Admin crea, edita o elimina descuentos; las empleadas solo pueden elegir los que cumplan las reglas.',
+                    'Usa "Oferta / Combo por cantidad y precio fijo" para armar paquetes combinables en Caja (ej. sabores de suero o blísters participantes).',
+                    'Usa "Lotes específicos del inventario" cuando la oferta aplique únicamente a ciertos lotes vigentes; en Caja se descontará exactamente del lote elegido.',
+                    'Solo el Super Admin crea, edita o elimina descuentos y ofertas; las empleadas aplican los que cumplan las reglas.',
                 ],
             ],
             'filament.admin.pages.inventory-excel-import-page' => [

@@ -14,7 +14,7 @@ class ManageDiscounts extends ManageRecords
     {
         return [
             CreateAction::make()
-                ->label('Nuevo descuento')
+                ->label('Nuevo descuento / oferta')
                 ->mutateDataUsing(function (array $data): array {
                     $data['created_by'] = auth()->id();
 

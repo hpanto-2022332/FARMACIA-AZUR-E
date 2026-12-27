@@ -115,11 +115,13 @@ class OrderService
 
             $preparedLines = [];
             $neededByProduct = [];
+            $neededByBatch = [];
 
             foreach ($items as $cartItem) {
                 $productId = (int) ($cartItem['product_id'] ?? 0);
                 $presentationId = (int) ($cartItem['product_presentation_id'] ?? 0);
                 $packQuantity = (int) ($cartItem['quantity'] ?? 0);
+                $requestedBatchId = ! empty($cartItem['inventory_batch_id']) ? (int) $cartItem['inventory_batch_id'] : null;
 
                 if ($productId <= 0 || $packQuantity <= 0) {
                     throw new InvalidArgumentException('Cantidad o producto inválido en el carrito.');
@@ -134,9 +136,14 @@ class OrderService
                 $unitsNeeded = $packQuantity * max(1, (int) $presentation->units_per_pack);
                 $neededByProduct[$product->id] = ($neededByProduct[$product->id] ?? 0) + $unitsNeeded;
 
+                if ($requestedBatchId !== null) {
+                    $neededByBatch[$requestedBatchId] = ($neededByBatch[$requestedBatchId] ?? 0) + $unitsNeeded;
+                }
+
                 $preparedLines[] = [
                     'product' => $product,
                     'presentation' => $presentation,
+                    'inventory_batch_id' => $requestedBatchId,
                     'pack_quantity' => $packQuantity,
                     'units_needed' => $unitsNeeded,
                     'unit_price' => (float) $presentation->price,
@@ -148,6 +155,7 @@ class OrderService
             ksort($neededByProduct);
 
             $lockedBatchesByProduct = [];
+            $lockedBatchesById = [];
             $today = now()->toDateString();
             foreach ($neededByProduct as $productId => $totalNeeded) {
                 $batches = InventoryBatch::query()
@@ -169,6 +177,31 @@ class OrderService
                 }
 
                 $lockedBatchesByProduct[$productId] = $batches;
+                foreach ($batches as $batch) {
+                    $lockedBatchesById[$batch->id] = $batch;
+                }
+            }
+
+            // Validación estricta de lotes específicos solicitados (misma sucursal, producto, vigente y stock).
+            foreach ($preparedLines as $line) {
+                $batchId = $line['inventory_batch_id'];
+                if ($batchId === null) {
+                    continue;
+                }
+
+                $batch = $lockedBatchesById[$batchId] ?? null;
+                if (! $batch || (int) $batch->product_id !== (int) $line['product']->id) {
+                    throw new InvalidArgumentException(
+                        "El lote seleccionado para {$line['product']->name} no está vigente o no pertenece a esta sucursal."
+                    );
+                }
+
+                $batchRequested = $neededByBatch[$batchId] ?? 0;
+                if ((int) $batch->quantity < $batchRequested) {
+                    throw new InvalidArgumentException(
+                        "Stock insuficiente en el lote {$batch->batch_number} de {$line['product']->name}. Requerido: {$batchRequested} u., disponible: {$batch->quantity} u."
+                    );
+                }
             }
 
             $orderNumber = sprintf(
@@ -199,18 +232,60 @@ class OrderService
             $subtotal = 0.0;
             $discountCartLines = [];
 
+            // Descontamos primero líneas con lote específico, y luego el resto por FEFO.
+            usort(
+                $preparedLines,
+                fn (array $a, array $b): int => ($a['inventory_batch_id'] !== null ? 0 : 1) <=> ($b['inventory_batch_id'] !== null ? 0 : 1)
+            );
+
             foreach ($preparedLines as $line) {
                 $product = $line['product'];
                 $presentation = $line['presentation'];
                 $unitsNeeded = $line['units_needed'];
+                $requestedBatchId = $line['inventory_batch_id'];
                 $remainingUnits = $unitsNeeded;
                 $remainingSubtotal = $line['line_subtotal'];
                 $remainingPacks = $line['pack_quantity'];
                 $subtotal += $line['line_subtotal'];
                 $discountCartLines[] = [
                     'product_id' => $product->id,
+                    'product_presentation_id' => $presentation->id,
+                    'pack_type' => $presentation->pack_type,
+                    'inventory_batch_id' => $requestedBatchId,
+                    'quantity' => $line['pack_quantity'],
+                    'unit_price' => $line['unit_price'],
                     'line_subtotal' => $line['line_subtotal'],
                 ];
+
+                if ($requestedBatchId !== null) {
+                    $batch = $lockedBatchesById[$requestedBatchId];
+                    $batch->quantity -= $unitsNeeded;
+                    $batch->save();
+
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'product_id' => $product->id,
+                        'product_presentation_id' => $presentation->id,
+                        'inventory_batch_id' => $batch->id,
+                        'quantity' => $line['pack_quantity'],
+                        'units_deducted' => $unitsNeeded,
+                        'unit_price' => $line['unit_price'],
+                        'subtotal' => $line['line_subtotal'],
+                    ]);
+
+                    InventoryMovement::create([
+                        'branch_id' => $branchId,
+                        'inventory_batch_id' => $batch->id,
+                        'user_id' => $cashierId,
+                        'type' => 'venta_pos',
+                        'quantity' => $unitsNeeded,
+                        'notes' => "Venta POS {$order->order_number} ({$presentation->name} — Lote {$batch->batch_number})",
+                        'reference_type' => Order::class,
+                        'reference_id' => $order->id,
+                    ]);
+
+                    continue;
+                }
 
                 foreach ($lockedBatchesByProduct[$product->id] as $batch) {
                     if ($remainingUnits <= 0) {

@@ -5,6 +5,8 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\ProductResource\Pages\ManageProducts;
 use App\Models\Branch;
 use App\Models\BranchProduct;
+use App\Models\Category;
+use App\Models\Laboratory;
 use App\Models\Product;
 use App\Services\InventoryService;
 use App\Services\SystemSettingsService;
@@ -273,13 +275,89 @@ class ProductResource extends Resource
                     ->relationship('category', 'name')
                     ->searchable()
                     ->preload()
-                    ->required(),
+                    ->required()
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->label('Nombre de la categoría')
+                            ->placeholder('Ej. Analgésicos, Sueros, Vitaminas...')
+                            ->required()
+                            ->maxLength(255),
+                        Select::make('parent_id')
+                            ->label('Categoría padre (opcional)')
+                            ->options(fn (): array => Category::query()->orderBy('name')->pluck('name', 'id')->all())
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+                        Toggle::make('is_active')
+                            ->label('Activa')
+                            ->default(true),
+                    ])
+                    ->createOptionAction(fn (Action $action): Action => $action
+                        ->label('Nueva Categoría')
+                        ->tooltip('Crear una nueva categoría sin salir de aquí')
+                        ->modalHeading('Nueva Categoría')
+                        ->modalSubmitActionLabel('Guardar categoría'))
+                    ->editOptionForm([
+                        TextInput::make('name')
+                            ->label('Nombre de la categoría')
+                            ->required()
+                            ->maxLength(255),
+                        Select::make('parent_id')
+                            ->label('Categoría padre (opcional)')
+                            ->options(fn (?Model $record): array => Category::query()
+                                ->when($record, fn (Builder $q) => $q->whereKeyNot($record->id))
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->searchable()
+                            ->preload()
+                            ->nullable(),
+                        Toggle::make('is_active')
+                            ->label('Activa')
+                            ->default(true),
+                    ])
+                    ->editOptionAction(fn (Action $action): Action => $action
+                        ->label('Editar Categoría')
+                        ->tooltip('Editar la categoría seleccionada')
+                        ->modalHeading('Editar Categoría')
+                        ->modalSubmitActionLabel('Actualizar categoría')),
                 Select::make('laboratory_id')
                     ->label('Casa Farmacéutica')
                     ->relationship('laboratory', 'name')
                     ->searchable()
                     ->preload()
-                    ->nullable(),
+                    ->nullable()
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->label('Nombre de la casa farmacéutica')
+                            ->placeholder('Ej. Bayer, MK, Cofasa...')
+                            ->required()
+                            ->unique(table: 'laboratories', column: 'name')
+                            ->maxLength(255),
+                        Toggle::make('is_active')
+                            ->label('Activa')
+                            ->default(true),
+                    ])
+                    ->createOptionAction(fn (Action $action): Action => $action
+                        ->label('Nueva Casa Farmacéutica')
+                        ->tooltip('Crear una nueva casa farmacéutica sin salir de aquí')
+                        ->modalHeading('Nueva Casa Farmacéutica')
+                        ->modalSubmitActionLabel('Guardar casa farmacéutica'))
+                    ->editOptionForm([
+                        TextInput::make('name')
+                            ->label('Nombre de la casa farmacéutica')
+                            ->required()
+                            ->unique(table: 'laboratories', column: 'name', ignoreRecord: true)
+                            ->maxLength(255),
+                        Toggle::make('is_active')
+                            ->label('Activa')
+                            ->default(true),
+                    ])
+                    ->editOptionAction(fn (Action $action): Action => $action
+                        ->label('Editar Casa Farmacéutica')
+                        ->tooltip('Editar la casa farmacéutica seleccionada')
+                        ->modalHeading('Editar Casa Farmacéutica')
+                        ->modalSubmitActionLabel('Actualizar casa farmacéutica')),
                 TextInput::make('active_ingredient')
                     ->label('Principio activo (opcional)')
                     ->placeholder('Ej. Acetaminofén, Ibuprofeno...')

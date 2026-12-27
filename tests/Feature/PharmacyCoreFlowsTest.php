@@ -6,6 +6,7 @@ use App\Contracts\FelProviderInterface;
 use App\Models\Branch;
 use App\Models\BranchProduct;
 use App\Models\Category;
+use App\Models\Discount;
 use App\Models\InventoryBatch;
 use App\Models\Invoice;
 use App\Models\Laboratory;
@@ -15,6 +16,7 @@ use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Models\User;
 use App\Services\CashSessionService;
+use App\Services\DiscountService;
 use App\Services\FelService;
 use App\Services\OrderService;
 use App\Support\StockAlerts;
@@ -375,5 +377,252 @@ class PharmacyCoreFlowsTest extends TestCase
             'cash_difference_total' => 0,
             'closed_at' => now(),
         ]);
+    }
+
+    public function test_bundle_offer_3_blisters_for_10_applies_multiples_and_rejects_wrong_pack(): void
+    {
+        $product = Product::create([
+            'category_id' => $this->category->id,
+            'laboratory_id' => $this->laboratory->id,
+            'name' => 'Acetaminofén Gripe',
+            'pharmaceutical_form' => 'tabletas',
+            'units_per_blister' => 10,
+            'blisters_per_box' => 10,
+            'units_per_box' => 100,
+            'price' => 4.00,
+            'min_stock_alert' => 10,
+            'alert_quantity' => 10,
+            'alert_unit' => 'unidad',
+            'is_active' => true,
+        ]);
+
+        $unitPres = ProductPresentation::create([
+            'product_id' => $product->id,
+            'name' => 'Unidad',
+            'pack_type' => 'unidad',
+            'units_per_pack' => 1,
+            'price' => 0.75,
+            'is_active' => true,
+        ]);
+
+        $blisterPres = ProductPresentation::create([
+            'product_id' => $product->id,
+            'name' => 'Blíster x10',
+            'pack_type' => 'blister',
+            'units_per_pack' => 10,
+            'price' => 4.00,
+            'is_default_pos' => true,
+            'is_active' => true,
+        ]);
+
+        InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $product->id,
+            'batch_number' => 'L-BLIS',
+            'expiration_date' => now()->addMonths(10)->toDateString(),
+            'quantity' => 100,
+            'cost_price' => 0.20,
+        ]);
+
+        $offer = Discount::create([
+            'name' => '3 Blísters x Q10',
+            'description' => 'Lleva 3 blísters participantes por Q10.00.',
+            'type' => 'bundle_price',
+            'value' => 10.00,
+            'bundle_quantity' => 3,
+            'pack_type' => 'blister',
+            'scope' => 'producto',
+            'branch_id' => $this->sumpango->id,
+            'is_active' => true,
+            'created_by' => $this->superAdmin->id,
+        ]);
+        $offer->products()->sync([$product->id]);
+
+        $this->assertSame('3 blísters x Q10.00', $offer->formatValueLabel());
+
+        $discountService = app(DiscountService::class);
+        $twoEval = $discountService->evaluateForCart([[
+            'product_id' => $product->id,
+            'product_presentation_id' => $blisterPres->id,
+            'pack_type' => 'blister',
+            'quantity' => 2,
+            'unit_price' => 4.00,
+            'line_subtotal' => 8.00,
+        ]], $this->sumpango->id, 8.00)->firstWhere('id', $offer->id);
+        $this->assertFalse($twoEval['eligible']);
+
+        app(CashSessionService::class)->openSession($this->sumpango->id, $this->empleadaSum->id, 0.00);
+
+        $order3 = app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'discount_id' => $offer->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 10.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $blisterPres->id, 'quantity' => 3]],
+        ], $this->empleadaSum->id);
+        $this->assertEqualsWithDelta(12.00, (float) $order3->subtotal, 0.01);
+        $this->assertEqualsWithDelta(2.00, (float) $order3->discount_amount, 0.01);
+        $this->assertEqualsWithDelta(10.00, (float) $order3->total, 0.01);
+
+        $order6 = app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'discount_id' => $offer->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 20.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $blisterPres->id, 'quantity' => 6]],
+        ], $this->empleadaSum->id);
+        $this->assertEqualsWithDelta(24.00, (float) $order6->subtotal, 0.01);
+        $this->assertEqualsWithDelta(4.00, (float) $order6->discount_amount, 0.01);
+        $this->assertEqualsWithDelta(20.00, (float) $order6->total, 0.01);
+
+        // Presentación incorrecta (unidades sueltas en lugar de blíster) debe fallar.
+        $this->expectException(InvalidArgumentException::class);
+        app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'discount_id' => $offer->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 10.00]],
+            'items' => [['product_id' => $product->id, 'product_presentation_id' => $unitPres->id, 'quantity' => 3]],
+        ], $this->empleadaSum->id);
+    }
+
+    public function test_bundle_offer_allows_mixing_flavors_across_participating_products(): void
+    {
+        [$sueroFresa, $presFresa] = $this->createProductWithPresentation('Suero Oral Fresa', 15.00);
+        [$sueroCoco, $presCoco] = $this->createProductWithPresentation('Suero Oral Coco', 15.00);
+
+        $batchFresa = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $sueroFresa->id,
+            'batch_number' => 'L-FRE',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 5,
+            'cost_price' => 8.00,
+        ]);
+        $batchCoco = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $sueroCoco->id,
+            'batch_number' => 'L-COC',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 5,
+            'cost_price' => 8.00,
+        ]);
+
+        $offer = Discount::create([
+            'name' => '2 Sueros x Q25',
+            'description' => 'Combina sabores participantes (Fresa o Coco).',
+            'type' => 'bundle_price',
+            'value' => 25.00,
+            'bundle_quantity' => 2,
+            'pack_type' => 'unidad',
+            'scope' => 'producto',
+            'branch_id' => $this->sumpango->id,
+            'is_active' => true,
+            'created_by' => $this->superAdmin->id,
+        ]);
+        $offer->products()->sync([$sueroFresa->id, $sueroCoco->id]);
+
+        app(CashSessionService::class)->openSession($this->sumpango->id, $this->empleadaSum->id, 0.00);
+
+        $order = app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'discount_id' => $offer->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 25.00]],
+            'items' => [
+                ['product_id' => $sueroFresa->id, 'product_presentation_id' => $presFresa->id, 'quantity' => 1],
+                ['product_id' => $sueroCoco->id, 'product_presentation_id' => $presCoco->id, 'quantity' => 1],
+            ],
+        ], $this->empleadaSum->id);
+
+        $this->assertEqualsWithDelta(30.00, (float) $order->subtotal, 0.01);
+        $this->assertEqualsWithDelta(5.00, (float) $order->discount_amount, 0.01);
+        $this->assertEqualsWithDelta(25.00, (float) $order->total, 0.01);
+        $this->assertSame(4, $batchFresa->fresh()->quantity);
+        $this->assertSame(4, $batchCoco->fresh()->quantity);
+    }
+
+    public function test_batch_scoped_offer_deducts_exact_batch_and_enforces_batch_rules(): void
+    {
+        [$suero, $pres] = $this->createProductWithPresentation('Suero Oral Uva', 15.00);
+
+        // Lote más antiguo (debería salir primero por FEFO normal, pero NO participa en la oferta).
+        $olderBatch = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $suero->id,
+            'batch_number' => 'L-OLD-FEFO',
+            'expiration_date' => now()->addDays(20)->toDateString(),
+            'quantity' => 10,
+            'cost_price' => 7.00,
+        ]);
+
+        // Lote promocional con vencimiento posterior.
+        $promoBatch = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $suero->id,
+            'batch_number' => 'L-PROMO-UVA',
+            'expiration_date' => now()->addDays(120)->toDateString(),
+            'quantity' => 3,
+            'cost_price' => 7.00,
+        ]);
+
+        $batchOffer = Discount::create([
+            'name' => 'Oferta Lote Uva',
+            'description' => 'Solo aplica al lote promocional L-PROMO-UVA.',
+            'type' => 'fixed',
+            'value' => 5.00,
+            'scope' => 'lote',
+            'branch_id' => $this->sumpango->id,
+            'is_active' => true,
+            'created_by' => $this->superAdmin->id,
+        ]);
+        $batchOffer->inventoryBatches()->sync([$promoBatch->id]);
+
+        app(CashSessionService::class)->openSession($this->sumpango->id, $this->empleadaSum->id, 0.00);
+
+        // 1. Venta eligiendo lote promocional: descuenta del lote exacto (no del olderBatch).
+        $order = app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'discount_id' => $batchOffer->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 10.00]],
+            'items' => [[
+                'product_id' => $suero->id,
+                'product_presentation_id' => $pres->id,
+                'inventory_batch_id' => $promoBatch->id,
+                'quantity' => 1,
+            ]],
+        ], $this->empleadaSum->id);
+
+        $this->assertEqualsWithDelta(10.00, (float) $order->total, 0.01);
+        $this->assertEqualsWithDelta(5.00, (float) $order->discount_amount, 0.01);
+        $this->assertSame(10, $olderBatch->fresh()->quantity);
+        $this->assertSame(2, $promoBatch->fresh()->quantity);
+
+        // 2. Intentar aplicar la oferta usando el lote NO participante debe fallar.
+        try {
+            app(OrderService::class)->processPosSale([
+                'branch_id' => $this->sumpango->id,
+                'discount_id' => $batchOffer->id,
+                'payments' => [['payment_method' => 'efectivo', 'amount' => 15.00]],
+                'items' => [[
+                    'product_id' => $suero->id,
+                    'product_presentation_id' => $pres->id,
+                    'inventory_batch_id' => $olderBatch->id,
+                    'quantity' => 1,
+                ]],
+            ], $this->empleadaSum->id);
+            $this->fail('Debió rechazar la oferta para un lote no participante.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('lote', mb_strtolower($e->getMessage()));
+        }
+
+        // 3. Intentar sobrevender el lote específico (quedan 2 u., se piden 3) debe fallar.
+        $this->expectException(InvalidArgumentException::class);
+        app(OrderService::class)->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 45.00]],
+            'items' => [[
+                'product_id' => $suero->id,
+                'product_presentation_id' => $pres->id,
+                'inventory_batch_id' => $promoBatch->id,
+                'quantity' => 3,
+            ]],
+        ], $this->empleadaSum->id);
     }
 }

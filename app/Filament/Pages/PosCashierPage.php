@@ -4,6 +4,8 @@ namespace App\Filament\Pages;
 
 use App\Models\Branch;
 use App\Models\CashSession;
+use App\Models\Discount;
+use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\CashSessionService;
@@ -44,11 +46,16 @@ class PosCashierPage extends Page
 
     public ?int $selectedDiscountId = null;
 
+    public ?int $activeOfferId = null;
+
+    /** @var array<int, string|int|null> */
+    public array $offerSelectedBatchByProduct = [];
+
     /**
-     * Carrito indexado por presentation_id para permitir vender el mismo producto
-     * en distintas presentaciones (ej. 1 Blíster x10 + 2 Pastillas sueltas).
+     * Carrito indexado por "{$presentationId}:{$batchId}" para permitir vender el mismo producto
+     * en distintas presentaciones o desde un lote específico de una oferta.
      *
-     * @var array<int, array{product_id: int, presentation_id: int, presentation_name: string, units_per_pack: int, sku: string, name: string, price: float, quantity: int, requires_prescription: bool}>
+     * @var array<string, array{line_key: string, product_id: int, presentation_id: int, presentation_name: string, pack_type: string, units_per_pack: int, inventory_batch_id: ?int, batch_label: ?string, sku: string, name: string, price: float, quantity: int, requires_prescription: bool}>
      */
     public array $cart = [];
 
@@ -134,10 +141,12 @@ class PosCashierPage extends Page
         $this->resolveAuthorizedBranchId();
         $this->cart = [];
         $this->selectedDiscountId = null;
+        $this->activeOfferId = null;
+        $this->offerSelectedBatchByProduct = [];
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
         $this->lastClosedSessionId = null;
-        unset($this->catalogProducts, $this->availableDiscounts, $this->openSession);
+        unset($this->catalogProducts, $this->availableDiscounts, $this->promotionalOffers, $this->activeOfferPicker, $this->openSession);
     }
 
     #[Computed]
@@ -270,10 +279,192 @@ class PosCashierPage extends Page
 
         $lines = array_values(array_map(fn (array $item): array => [
             'product_id' => $item['product_id'],
+            'product_presentation_id' => $item['presentation_id'],
+            'pack_type' => $item['pack_type'] ?? 'unidad',
+            'inventory_batch_id' => $item['inventory_batch_id'] ?? null,
+            'quantity' => $item['quantity'],
+            'unit_price' => $item['price'],
             'line_subtotal' => round($item['price'] * $item['quantity'], 2),
         ], $this->cart));
 
         return app(DiscountService::class)->evaluateForCart($lines, (int) $this->branchId, $this->cartSubtotal);
+    }
+
+    #[Computed]
+    public function promotionalOffers(): Collection
+    {
+        return $this->availableDiscounts
+            ->filter(fn (array $disc): bool => in_array($disc['scope'], ['producto', 'lote'], true) || $disc['type'] === 'bundle_price')
+            ->values();
+    }
+
+    /**
+     * Detalle de productos/sabores y lotes elegibles de la oferta seleccionada en Caja.
+     *
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function activeOfferPicker(): ?array
+    {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId || ! $this->activeOfferId) {
+            return null;
+        }
+
+        $today = now()->toDateString();
+        $offer = Discount::query()
+            ->with(['products.presentations', 'inventoryBatches' => fn ($q) => $q
+                ->with(['product.presentations'])
+                ->where('branch_id', $branchId)
+                ->where('quantity', '>', 0)
+                ->whereDate('expiration_date', '>=', $today)
+                ->orderBy('expiration_date')])
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branchId))
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhereDate('starts_at', '<=', $today))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhereDate('ends_at', '>=', $today))
+            ->find($this->activeOfferId);
+
+        if (! $offer) {
+            return null;
+        }
+
+        $requiredPack = filled($offer->pack_type) ? (string) $offer->pack_type : null;
+        $eval = $this->availableDiscounts->firstWhere('id', (int) $offer->id);
+
+        $entries = [];
+        if ($offer->scope === 'lote') {
+            foreach ($offer->inventoryBatches as $batch) {
+                $product = $batch->product;
+                if (! $product || ! $product->is_active) {
+                    continue;
+                }
+
+                $presentations = $product->presentations
+                    ->where('is_active', true)
+                    ->when($requiredPack !== null, fn ($col) => $col->where('pack_type', $requiredPack))
+                    ->sortBy('units_per_pack')
+                    ->map(fn (ProductPresentation $pres): array => [
+                        'id' => (int) $pres->id,
+                        'name' => $pres->name,
+                        'units_per_pack' => (int) $pres->units_per_pack,
+                        'price' => (float) $pres->price,
+                    ])
+                    ->values()
+                    ->all();
+
+                if (empty($presentations)) {
+                    continue;
+                }
+
+                $entries[] = [
+                    'mode' => 'lote',
+                    'product_id' => (int) $product->id,
+                    'name' => $product->name,
+                    'image_url' => $product->image_path ? '/storage/' . ltrim($product->image_path, '/') : null,
+                    'fixed_batch_id' => (int) $batch->id,
+                    'batch_label' => "{$batch->batch_number} · Vence " . ($batch->expiration_date?->format('d/m/Y') ?? '-'),
+                    'stock_base' => (int) $batch->quantity,
+                    'stock_formatted' => $product->formatBaseUnits((int) $batch->quantity),
+                    'batches' => [],
+                    'presentations' => $presentations,
+                ];
+            }
+        } else {
+            $productIds = $offer->products->pluck('id')->all();
+            $batchesByProduct = InventoryBatch::query()
+                ->where('branch_id', $branchId)
+                ->whereIn('product_id', $productIds)
+                ->where('quantity', '>', 0)
+                ->whereDate('expiration_date', '>=', $today)
+                ->orderBy('expiration_date')
+                ->get()
+                ->groupBy('product_id');
+
+            foreach ($offer->products as $product) {
+                if (! $product->is_active) {
+                    continue;
+                }
+
+                $productBatches = $batchesByProduct->get($product->id, collect());
+                $stockBase = (int) $productBatches->sum('quantity');
+
+                $presentations = $product->presentations
+                    ->where('is_active', true)
+                    ->when($requiredPack !== null, fn ($col) => $col->where('pack_type', $requiredPack))
+                    ->sortBy('units_per_pack')
+                    ->map(fn (ProductPresentation $pres): array => [
+                        'id' => (int) $pres->id,
+                        'name' => $pres->name,
+                        'units_per_pack' => (int) $pres->units_per_pack,
+                        'price' => (float) $pres->price,
+                    ])
+                    ->values()
+                    ->all();
+
+                if (empty($presentations)) {
+                    continue;
+                }
+
+                $entries[] = [
+                    'mode' => 'producto',
+                    'product_id' => (int) $product->id,
+                    'name' => $product->name,
+                    'image_url' => $product->image_path ? '/storage/' . ltrim($product->image_path, '/') : null,
+                    'fixed_batch_id' => null,
+                    'batch_label' => null,
+                    'stock_base' => $stockBase,
+                    'stock_formatted' => $product->formatBaseUnits($stockBase),
+                    'batches' => $productBatches->map(fn (InventoryBatch $b): array => [
+                        'id' => (int) $b->id,
+                        'label' => "Lote {$b->batch_number} · Vence " . ($b->expiration_date?->format('d/m/Y') ?? '-') . " ({$b->quantity} u.)",
+                        'quantity' => (int) $b->quantity,
+                    ])->values()->all(),
+                    'presentations' => $presentations,
+                ];
+            }
+        }
+
+        return [
+            'id' => (int) $offer->id,
+            'name' => $offer->name,
+            'description' => $offer->description,
+            'value_label' => $offer->formatValueLabel(),
+            'scope' => $offer->scope,
+            'eligible' => (bool) ($eval['eligible'] ?? false),
+            'reason' => $eval['reason'] ?? null,
+            'calculated_amount' => (float) ($eval['calculated_amount'] ?? 0.0),
+            'entries' => $entries,
+        ];
+    }
+
+    public function selectOffer(int $offerId): void
+    {
+        if ($this->activeOfferId === $offerId) {
+            $this->activeOfferId = null;
+        } else {
+            $this->activeOfferId = $offerId;
+            $this->selectedDiscountId = $offerId;
+        }
+
+        unset($this->activeOfferPicker);
+    }
+
+    public function addOfferItemToCart(int $offerId, int $presentationId, ?int $inventoryBatchId = null): void
+    {
+        $this->selectedDiscountId = $offerId;
+        $resolvedBatchId = $inventoryBatchId;
+
+        if ($resolvedBatchId === null) {
+            $pres = ProductPresentation::query()->select(['id', 'product_id'])->find($presentationId);
+            if ($pres) {
+                $chosen = $this->offerSelectedBatchByProduct[$pres->product_id] ?? null;
+                $resolvedBatchId = filled($chosen) ? (int) $chosen : null;
+            }
+        }
+
+        $this->addPresentationToCart($presentationId, $resolvedBatchId);
+        unset($this->availableDiscounts, $this->activeOfferPicker);
     }
 
     /**
@@ -375,10 +566,10 @@ class PosCashierPage extends Page
     }
 
     /**
-     * Agrega una presentación específica al carrito validando la suma total de unidades base
-     * del mismo producto en la sucursal activa.
+     * Agrega una presentación específica al carrito (opcionalmente amarrada a un lote puntual)
+     * validando el stock disponible en la sucursal activa y en el lote elegido.
      */
-    public function addPresentationToCart(int $presentationId): void
+    public function addPresentationToCart(int $presentationId, ?int $inventoryBatchId = null): void
     {
         $branchId = $this->resolveAuthorizedBranchId();
         if (! $branchId) {
@@ -400,11 +591,48 @@ class PosCashierPage extends Page
         }
 
         $product = $presentation->product;
-        $availableBase = $product->stockInBranch($branchId);
+        $batch = null;
+        $batchLabel = null;
 
-        // Sumamos todas las unidades base de este producto ya presentes en el carrito (de cualquier presentación).
+        if ($inventoryBatchId !== null && $inventoryBatchId > 0) {
+            $batch = InventoryBatch::query()
+                ->where('branch_id', $branchId)
+                ->where('product_id', $product->id)
+                ->where('quantity', '>', 0)
+                ->whereDate('expiration_date', '>=', now()->toDateString())
+                ->find($inventoryBatchId);
+
+            if (! $batch) {
+                $this->dispatch('pos-beep', type: 'error');
+                Notification::make()
+                    ->title('Lote no disponible')
+                    ->body('El lote seleccionado ya no tiene existencias vigentes en esta sucursal.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
+            $batchLabel = $batch->batch_number . ' · Vence ' . ($batch->expiration_date?->format('d/m/Y') ?? '-');
+        }
+
+        $availableBase = $product->stockInBranch($branchId);
         $usedBaseInCart = $this->getBaseUnitsInCartForProduct($product->id);
         $unitsToAdd = max(1, (int) $presentation->units_per_pack);
+
+        if ($batch !== null) {
+            $usedInBatch = $this->getBaseUnitsInCartForBatch((int) $batch->id);
+            if ($usedInBatch + $unitsToAdd > (int) $batch->quantity) {
+                $this->dispatch('pos-beep', type: 'error');
+                Notification::make()
+                    ->title("Stock insuficiente en lote {$batch->batch_number}")
+                    ->body("Disponible en este lote: {$product->formatBaseUnits((int) $batch->quantity)}.")
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+        }
 
         if ($usedBaseInCart + $unitsToAdd > $availableBase) {
             $this->dispatch('pos-beep', type: 'error');
@@ -420,13 +648,19 @@ class PosCashierPage extends Page
             return;
         }
 
-        $currentQty = $this->cart[$presentationId]['quantity'] ?? 0;
+        $batchIdValue = $batch ? (int) $batch->id : null;
+        $lineKey = "{$presentationId}:" . ($batchIdValue ?? 0);
+        $currentQty = $this->cart[$lineKey]['quantity'] ?? 0;
 
-        $this->cart[$presentationId] = [
+        $this->cart[$lineKey] = [
+            'line_key' => $lineKey,
             'product_id' => $product->id,
             'presentation_id' => $presentation->id,
             'presentation_name' => $presentation->name,
+            'pack_type' => (string) ($presentation->pack_type ?: 'unidad'),
             'units_per_pack' => $unitsToAdd,
+            'inventory_batch_id' => $batchIdValue,
+            'batch_label' => $batchLabel,
             'sku' => $product->sku,
             'name' => $product->name,
             'price' => (float) $presentation->price,
@@ -437,51 +671,61 @@ class PosCashierPage extends Page
         $this->dispatch('pos-beep', type: 'success');
     }
 
-    public function incrementQty(int $presentationId): void
+    public function incrementQty(string $lineKey): void
     {
-        if (! isset($this->cart[$presentationId])) {
+        if (! isset($this->cart[$lineKey])) {
             return;
         }
 
-        $this->updateQty($presentationId, $this->cart[$presentationId]['quantity'] + 1);
+        $this->updateQty($lineKey, $this->cart[$lineKey]['quantity'] + 1);
     }
 
-    public function decrementQty(int $presentationId): void
+    public function decrementQty(string $lineKey): void
     {
-        if (! isset($this->cart[$presentationId])) {
+        if (! isset($this->cart[$lineKey])) {
             return;
         }
 
-        $newQty = $this->cart[$presentationId]['quantity'] - 1;
+        $newQty = $this->cart[$lineKey]['quantity'] - 1;
 
         if ($newQty <= 0) {
-            $this->removeItem($presentationId);
+            $this->removeItem($lineKey);
 
             return;
         }
 
-        $this->cart[$presentationId]['quantity'] = $newQty;
+        $this->cart[$lineKey]['quantity'] = $newQty;
     }
 
-    public function updateQty(int $presentationId, mixed $qty): void
+    public function updateQty(string $lineKey, mixed $qty): void
     {
-        if (! isset($this->cart[$presentationId])) {
+        if (! isset($this->cart[$lineKey])) {
             return;
         }
 
         $qtyInt = (int) $qty;
         if ($qtyInt <= 0) {
-            $this->removeItem($presentationId);
+            $this->removeItem($lineKey);
 
             return;
         }
 
-        $line = $this->cart[$presentationId];
+        $line = $this->cart[$lineKey];
         $product = Product::find($line['product_id']);
         $availableBase = $product ? $product->stockInBranch($this->branchId) : 0;
 
-        $otherLinesBase = $this->getBaseUnitsInCartForProduct($line['product_id'], $presentationId);
+        $otherLinesBase = $this->getBaseUnitsInCartForProduct($line['product_id'], $lineKey);
         $maxPacksAllowed = intdiv(max(0, $availableBase - $otherLinesBase), $line['units_per_pack']);
+
+        if (! empty($line['inventory_batch_id'])) {
+            $batchQty = (int) (InventoryBatch::query()
+                ->whereKey((int) $line['inventory_batch_id'])
+                ->where('branch_id', $this->branchId)
+                ->value('quantity') ?? 0);
+            $otherInBatch = $this->getBaseUnitsInCartForBatch((int) $line['inventory_batch_id'], $lineKey);
+            $maxByBatch = intdiv(max(0, $batchQty - $otherInBatch), $line['units_per_pack']);
+            $maxPacksAllowed = min($maxPacksAllowed, $maxByBatch);
+        }
 
         if ($qtyInt > $maxPacksAllowed) {
             $qtyInt = max(1, $maxPacksAllowed);
@@ -492,18 +736,20 @@ class PosCashierPage extends Page
                 ->send();
         }
 
-        $this->cart[$presentationId]['quantity'] = $qtyInt;
+        $this->cart[$lineKey]['quantity'] = $qtyInt;
     }
 
-    public function removeItem(int $presentationId): void
+    public function removeItem(string $lineKey): void
     {
-        unset($this->cart[$presentationId]);
+        unset($this->cart[$lineKey]);
     }
 
     public function clearCart(): void
     {
         $this->cart = [];
         $this->selectedDiscountId = null;
+        $this->activeOfferId = null;
+        $this->offerSelectedBatchByProduct = [];
         $this->cashAmount = '';
         $this->cardAmount = '';
         $this->referenceNumber = '';
@@ -669,6 +915,7 @@ class PosCashierPage extends Page
                 'items' => array_values(array_map(fn (array $item): array => [
                     'product_id' => $item['product_id'],
                     'product_presentation_id' => $item['presentation_id'],
+                    'inventory_batch_id' => $item['inventory_batch_id'] ?? null,
                     'quantity' => $item['quantity'],
                 ], $this->cart)),
             ], (int) auth()->id());
@@ -757,16 +1004,33 @@ class PosCashierPage extends Page
         ]];
     }
 
-    protected function getBaseUnitsInCartForProduct(int $productId, ?int $excludePresentationId = null): int
+    protected function getBaseUnitsInCartForProduct(int $productId, ?string $excludeLineKey = null): int
     {
         $total = 0;
 
-        foreach ($this->cart as $presId => $line) {
-            if ($excludePresentationId !== null && (int) $presId === $excludePresentationId) {
+        foreach ($this->cart as $lineKey => $line) {
+            if ($excludeLineKey !== null && (string) $lineKey === $excludeLineKey) {
                 continue;
             }
 
             if ((int) $line['product_id'] === $productId) {
+                $total += ((int) $line['quantity']) * ((int) $line['units_per_pack']);
+            }
+        }
+
+        return $total;
+    }
+
+    protected function getBaseUnitsInCartForBatch(int $batchId, ?string $excludeLineKey = null): int
+    {
+        $total = 0;
+
+        foreach ($this->cart as $lineKey => $line) {
+            if ($excludeLineKey !== null && (string) $lineKey === $excludeLineKey) {
+                continue;
+            }
+
+            if ((int) ($line['inventory_batch_id'] ?? 0) === $batchId) {
                 $total += ((int) $line['quantity']) * ((int) $line['units_per_pack']);
             }
         }

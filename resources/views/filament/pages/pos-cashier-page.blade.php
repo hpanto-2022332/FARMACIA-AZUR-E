@@ -247,6 +247,101 @@
                         <span>Mostrar agotados de esta sucursal</span>
                     </label>
 
+                    @if ($this->promotionalOffers->isNotEmpty())
+                        <div style="border: 1px solid rgba(98, 88, 196, 0.42); background: rgba(98, 88, 196, 0.08); border-radius: 0.65rem; padding: 0.7rem; display: flex; flex-direction: column; gap: 0.6rem;">
+                            <div style="font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                                <span>Ofertas y Combos Disponibles (Elegir sabor / lote)</span>
+                                <span style="font-size: 0.7rem; opacity: 0.75;">Haz clic en una oferta para elegir el producto o lote</span>
+                            </div>
+
+                            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                                @foreach ($this->promotionalOffers as $offer)
+                                    @php
+                                        $isOpen = $activeOfferId === $offer['id'];
+                                    @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="selectOffer({{ $offer['id'] }})"
+                                        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.65rem; border-radius: 0.5rem; border: 1.5px solid {{ $isOpen ? '#6258C4' : 'rgba(98, 88, 196, 0.45)' }}; background: {{ $isOpen ? 'rgba(98, 88, 196, 0.25)' : 'rgba(255, 255, 255, 0.05)' }}; font-size: 0.76rem; font-weight: 700; cursor: pointer;"
+                                    >
+                                        <span>{{ $offer['name'] }}</span>
+                                        <span style="padding: 0.08rem 0.4rem; border-radius: 999px; background: rgba(56, 109, 195, 0.22); font-size: 0.7rem;">
+                                            {{ $offer['value_label'] }}
+                                        </span>
+                                    </button>
+                                @endforeach
+                            </div>
+
+                            @if ($this->activeOfferPicker)
+                                @php $picker = $this->activeOfferPicker; @endphp
+                                <div style="border-top: 1px dashed rgba(148, 163, 184, 0.45); padding-top: 0.55rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                                    <div style="font-size: 0.74rem; line-height: 1.35;">
+                                        <strong>Regla:</strong> {{ $picker['description'] }}
+                                        @if ($picker['eligible'])
+                                            <span style="margin-left: 0.4rem; color: #10B981; font-weight: 700;">
+                                                ✓ Oferta aplicada (-Q{{ number_format($picker['calculated_amount'], 2) }})
+                                            </span>
+                                        @elseif ($picker['reason'])
+                                            <span style="margin-left: 0.4rem; color: #F59E0B; font-weight: 600;">
+                                                ({{ $picker['reason'] }})
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    @if (empty($picker['entries']))
+                                        <div style="font-size: 0.75rem; opacity: 0.75;">
+                                            No hay productos o lotes vigentes con existencias para esta oferta en la sucursal activa.
+                                        </div>
+                                    @else
+                                        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.55rem;">
+                                            @foreach ($picker['entries'] as $entry)
+                                                <div style="border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 0.55rem; padding: 0.55rem; display: flex; flex-direction: column; gap: 0.4rem; background: rgba(15, 23, 42, 0.22);">
+                                                    <div style="display: flex; justify-content: space-between; align-items: start; gap: 0.35rem;">
+                                                        <div style="font-weight: 700; font-size: 0.8rem; line-height: 1.2;">{{ $entry['name'] }}</div>
+                                                        <x-filament::badge :color="$entry['stock_base'] > 0 ? 'success' : 'danger'">
+                                                            {{ $entry['stock_base'] > 0 ? $entry['stock_formatted'] : 'Agotado' }}
+                                                        </x-filament::badge>
+                                                    </div>
+
+                                                    @if ($entry['mode'] === 'lote')
+                                                        <div style="font-size: 0.7rem; color: #38BDF8; font-weight: 600;">
+                                                            Lote fijo: {{ $entry['batch_label'] }}
+                                                        </div>
+                                                    @elseif (! empty($entry['batches']))
+                                                        <select
+                                                            wire:model="offerSelectedBatchByProduct.{{ $entry['product_id'] }}"
+                                                            style="width: 100%; border-radius: 0.4rem; border: 1px solid rgba(148, 163, 184, 0.45); padding: 0.28rem 0.45rem; font-size: 0.7rem; background: transparent;"
+                                                        >
+                                                            <option value="" style="color: #111827;">Automático (FEFO — vence antes)</option>
+                                                            @foreach ($entry['batches'] as $bOpt)
+                                                                <option value="{{ $bOpt['id'] }}" style="color: #111827;">{{ $bOpt['label'] }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @endif
+
+                                                    <div style="display: flex; flex-direction: column; gap: 0.3rem;">
+                                                        @foreach ($entry['presentations'] as $pres)
+                                                            @php $canAddOffer = $entry['stock_base'] >= $pres['units_per_pack']; @endphp
+                                                            <button
+                                                                type="button"
+                                                                wire:click="addOfferItemToCart({{ $picker['id'] }}, {{ $pres['id'] }}, {{ $entry['fixed_batch_id'] ? $entry['fixed_batch_id'] : 'null' }})"
+                                                                @disabled(! $canAddOffer)
+                                                                style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0.32rem 0.5rem; border-radius: 0.4rem; border: 1px solid rgba(98, 88, 196, 0.55); font-size: 0.74rem; font-weight: 600; cursor: {{ $canAddOffer ? 'pointer' : 'not-allowed' }}; opacity: {{ $canAddOffer ? '1' : '0.45' }}; background: rgba(98, 88, 196, 0.14);"
+                                                            >
+                                                                <span>+ {{ $pres['name'] }}</span>
+                                                                <span>Q{{ number_format($pres['price'], 2) }}</span>
+                                                            </button>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 0.75rem; max-height: 560px; overflow-y: auto;">
                         @forelse ($this->catalogProducts as $item)
                             <div style="border: 1px solid rgba(156, 163, 175, 0.35); border-radius: 0.65rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.55rem;">
@@ -360,7 +455,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach ($cart as $presId => $line)
+                                    @foreach ($cart as $lineKey => $line)
                                         <tr style="border-bottom: 1px solid rgba(156, 163, 175, 0.2);">
                                             <td style="padding: 0.5rem 0;">
                                                 <div style="font-weight: 600;">{{ $line['name'] }}</div>
@@ -368,25 +463,30 @@
                                                     {{ $line['presentation_name'] }} — Q{{ number_format($line['price'], 2) }}
                                                     ({{ $line['quantity'] * $line['units_per_pack'] }} u. base)
                                                 </div>
+                                                @if (! empty($line['batch_label']))
+                                                    <div style="margin-top: 0.15rem; font-size: 0.7rem; color: #38BDF8; font-weight: 600;">
+                                                        Lote: {{ $line['batch_label'] }}
+                                                    </div>
+                                                @endif
                                             </td>
                                             <td style="padding: 0.5rem; text-align: center;">
                                                 <div style="display: inline-flex; align-items: center; gap: 0.25rem;">
-                                                    <x-filament::button wire:click="decrementQty({{ $presId }})" size="xs" color="gray">-</x-filament::button>
+                                                    <x-filament::button wire:click="decrementQty('{{ $lineKey }}')" size="xs" color="gray">-</x-filament::button>
                                                     <input
                                                         type="number"
                                                         min="1"
                                                         value="{{ $line['quantity'] }}"
-                                                        wire:change="updateQty({{ $presId }}, $event.target.value)"
+                                                        wire:change="updateQty('{{ $lineKey }}', $event.target.value)"
                                                         style="width: 48px; text-align: center; border-radius: 0.35rem; border: 1px solid #CBD5E1; padding: 0.2rem; background: transparent;"
                                                     />
-                                                    <x-filament::button wire:click="incrementQty({{ $presId }})" size="xs" color="gray">+</x-filament::button>
+                                                    <x-filament::button wire:click="incrementQty('{{ $lineKey }}')" size="xs" color="gray">+</x-filament::button>
                                                 </div>
                                             </td>
                                             <td style="padding: 0.5rem; text-align: right; font-weight: 600;">
                                                 Q{{ number_format($line['price'] * $line['quantity'], 2) }}
                                             </td>
                                             <td style="padding: 0.5rem; text-align: right;">
-                                                <x-filament::button wire:click="removeItem({{ $presId }})" size="xs" color="danger">
+                                                <x-filament::button wire:click="removeItem('{{ $lineKey }}')" size="xs" color="danger">
                                                     x
                                                 </x-filament::button>
                                             </td>
@@ -440,7 +540,7 @@
                     {{-- Descuentos autorizados por el administrador --}}
                     @if ($this->availableDiscounts->isNotEmpty())
                         <div style="padding: 0.65rem 0.75rem; border-radius: 0.6rem; border: 1px solid rgba(98, 88, 196, 0.35); background: rgba(98, 88, 196, 0.06); display: flex; flex-direction: column; gap: 0.45rem;">
-                            <label style="display: block; font-size: 0.75rem; font-weight: 700;">Descuento autorizado (opcional)</label>
+                            <label style="display: block; font-size: 0.75rem; font-weight: 700;">Descuento / Oferta autorizada (opcional)</label>
                             <select
                                 wire:model.live="selectedDiscountId"
                                 style="width: 100%; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.42rem 0.6rem; font-size: 0.82rem; background: transparent;"
