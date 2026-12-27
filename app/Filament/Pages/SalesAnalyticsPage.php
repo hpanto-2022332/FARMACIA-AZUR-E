@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Branch;
 use App\Services\SalesAnalyticsService;
 use App\Services\SystemSettingsService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Pages\Page;
@@ -41,6 +42,8 @@ class SalesAnalyticsPage extends Page
     public function mount(): void
     {
         $this->referenceDate = now()->toDateString();
+        $scopedBranchId = BranchContext::activeBranchId();
+        $this->branchFilter = $scopedBranchId !== null ? (string) $scopedBranchId : 'all';
     }
 
     public function setPeriod(string $type): void

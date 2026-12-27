@@ -7,6 +7,7 @@ use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\InventoryService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -115,10 +116,10 @@ class InventoryBatchResource extends Resource
             ->with(['branch', 'product.presentations', 'product.branchProducts.branch'])
             ->fefo();
 
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $query->where('branch_id', $user->branch_id);
+        if ($scopedBranchId !== null) {
+            $query->where('branch_id', $scopedBranchId);
         }
 
         return $query;
@@ -128,6 +129,7 @@ class InventoryBatchResource extends Resource
     {
         $user = auth()->user();
         $hasGlobalAccess = $user?->hasGlobalBranchAccess() ?? false;
+        $scopedBranchId = BranchContext::activeBranchId($user);
 
         return $schema
             ->components([
@@ -200,7 +202,7 @@ class InventoryBatchResource extends Resource
                 Select::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->default($hasGlobalAccess ? null : $user?->branch_id)
+                    ->default($scopedBranchId)
                     ->placeholder('Elige la sucursal')
                     ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
@@ -210,8 +212,8 @@ class InventoryBatchResource extends Resource
                     ->relationship(
                         name: 'product',
                         titleAttribute: 'name',
-                        modifyQueryUsing: fn (Builder $query): Builder => (! $hasGlobalAccess && $user?->branch_id)
-                            ? $query->forBranch((int) $user->branch_id)
+                        modifyQueryUsing: fn (Builder $query): Builder => $scopedBranchId !== null
+                            ? $query->forBranch($scopedBranchId)
                             : $query
                     )
                     ->searchable()
@@ -344,7 +346,7 @@ class InventoryBatchResource extends Resource
                 SelectFilter::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->visible(fn (): bool => auth()->user()?->hasGlobalBranchAccess() ?? false),
+                    ->visible(fn (): bool => (auth()->user()?->hasGlobalBranchAccess() ?? false) && BranchContext::activeBranchId() === null),
                 SelectFilter::make('expiration_window')
                     ->label('Alerta de vencimiento')
                     ->options([

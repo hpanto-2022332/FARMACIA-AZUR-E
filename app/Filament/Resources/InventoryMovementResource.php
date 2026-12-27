@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\InventoryMovementResource\Pages\ManageInventoryMovements;
 use App\Models\InventoryMovement;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -94,10 +95,10 @@ class InventoryMovementResource extends Resource
             ->latest('created_at')
             ->latest('id');
 
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $query->where('branch_id', $user->branch_id);
+        if ($scopedBranchId !== null) {
+            $query->where('branch_id', $scopedBranchId);
         }
 
         return $query;
@@ -147,7 +148,7 @@ class InventoryMovementResource extends Resource
                 SelectFilter::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->visible(fn (): bool => auth()->user()?->hasGlobalBranchAccess() ?? false),
+                    ->visible(fn (): bool => (auth()->user()?->hasGlobalBranchAccess() ?? false) && BranchContext::activeBranchId() === null),
                 SelectFilter::make('type')
                     ->label('Tipo de movimiento')
                     ->options([

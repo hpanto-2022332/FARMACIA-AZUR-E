@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\StockTransfer;
 use App\Services\SystemSettingsService;
+use App\Support\BranchContext;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget;
@@ -25,13 +26,7 @@ class PharmacyInventoryStatsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $user = auth()->user();
-
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $branchId = $user->branch_id;
-        } else {
-            $rawBranchFilter = $this->pageFilters['branch_id'] ?? null;
-            $branchId = filled($rawBranchFilter) ? (int) $rawBranchFilter : null;
-        }
+        $branchId = BranchContext::activeBranchId($user);
 
         $branchName = $branchId
             ? (Branch::query()->whereKey($branchId)->value('name') ?? "Sucursal #{$branchId}")

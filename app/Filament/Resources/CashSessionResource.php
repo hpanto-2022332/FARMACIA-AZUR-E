@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\CashSessionResource\Pages\ManageCashSessions;
 use App\Models\CashSession;
 use App\Services\CashSessionService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -67,10 +68,10 @@ class CashSessionResource extends Resource
             ->with(['branch', 'user', 'movements'])
             ->latest('opened_at');
 
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $query->where('branch_id', $user->branch_id);
+        if ($scopedBranchId !== null) {
+            $query->where('branch_id', $scopedBranchId);
         }
 
         return $query;
@@ -80,13 +81,15 @@ class CashSessionResource extends Resource
     {
         $user = auth()->user();
         $hasGlobalAccess = $user?->hasGlobalBranchAccess() ?? false;
+        $scopedBranchId = BranchContext::activeBranchId($user);
 
         return $schema
             ->components([
                 Select::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->default($user?->branch_id)
+                    ->default($scopedBranchId)
+                    ->placeholder('Elige la sucursal')
                     ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
                     ->required(),
@@ -160,10 +163,10 @@ class CashSessionResource extends Resource
                         name: 'user',
                         titleAttribute: 'name',
                         modifyQueryUsing: function (Builder $query): Builder {
-                            $user = auth()->user();
+                            $scopedBranchId = BranchContext::activeBranchId();
 
-                            return ($user && ! $user->hasGlobalBranchAccess())
-                                ? $query->where('branch_id', $user->branch_id)
+                            return $scopedBranchId !== null
+                                ? $query->where('branch_id', $scopedBranchId)
                                 : $query;
                         }
                     )

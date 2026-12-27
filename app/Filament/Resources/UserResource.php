@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\UserResource\Pages\ManageUsers;
 use App\Models\User;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -20,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -72,6 +74,14 @@ class UserResource extends Resource
     public static function getDeleteAuthorizationResponse(Model $record): Response
     {
         return Response::deny();
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $scopedBranchId = BranchContext::activeBranchId();
+
+        return parent::getEloquentQuery()
+            ->when($scopedBranchId !== null, fn (Builder $q) => $q->where('branch_id', $scopedBranchId));
     }
 
     public static function form(Schema $schema): Schema

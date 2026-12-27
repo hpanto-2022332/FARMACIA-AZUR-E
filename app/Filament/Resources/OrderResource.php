@@ -6,6 +6,7 @@ use App\Filament\Resources\OrderResource\Pages\ManageOrders;
 use App\Models\Order;
 use App\Services\FelService;
 use App\Services\OrderService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -89,10 +90,10 @@ class OrderResource extends Resource
             ->latest('created_at')
             ->latest('id');
 
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
-        if ($user && ! $user->isSuperAdmin()) {
-            $query->where('branch_id', $user->branch_id);
+        if ($scopedBranchId !== null) {
+            $query->where('branch_id', $scopedBranchId);
         }
 
         return $query;
@@ -201,7 +202,7 @@ class OrderResource extends Resource
                 SelectFilter::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false),
+                    ->visible(fn (): bool => (auth()->user()?->isSuperAdmin() ?? false) && BranchContext::activeBranchId() === null),
                 SelectFilter::make('cashier_id')
                     ->label('Empleado / Cajero')
                     ->relationship('cashier', 'name')

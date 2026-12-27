@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Branch;
+use App\Support\BranchContext;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
@@ -17,6 +18,14 @@ class Dashboard extends BaseDashboard
 
     protected static ?string $title = 'Panel Principal';
 
+    public function mount(): void
+    {
+        if (auth()->user()?->hasGlobalBranchAccess() ?? false) {
+            $activeBranchId = BranchContext::activeBranchId();
+            $this->filters['branch_id'] = $activeBranchId !== null ? (string) $activeBranchId : null;
+        }
+    }
+
     public function filtersForm(Schema $schema): Schema
     {
         if (! (auth()->user()?->hasGlobalBranchAccess() ?? false)) {
@@ -28,14 +37,18 @@ class Dashboard extends BaseDashboard
                 ->columnSpanFull()
                 ->schema([
                     Select::make('branch_id')
-                        ->label('Ver datos de la sucursal')
+                        ->label('Ver datos de la sucursal (sincronizado con todo el sistema)')
                         ->placeholder('Todas las sucursales (Vista global)')
                         ->options(fn (): array => Branch::query()
                             ->where('is_active', true)
                             ->orderBy('id')
                             ->pluck('name', 'id')
                             ->all())
-                        ->live(),
+                        ->live()
+                        ->afterStateUpdated(function ($state): void {
+                            BranchContext::set(filled($state) ? (int) $state : null);
+                            $this->redirect(static::getUrl(), navigate: false);
+                        }),
                 ]),
         ]);
     }

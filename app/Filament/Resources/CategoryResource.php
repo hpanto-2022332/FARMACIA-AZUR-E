@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\CategoryResource\Pages\ManageCategories;
 use App\Models\Category;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -111,14 +112,12 @@ class CategoryResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        $user = auth()->user();
-        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
-        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+        $scopedBranchId = BranchContext::activeBranchId();
 
         return parent::getEloquentQuery()
             ->withCount([
                 'products as products_count' => fn (Builder $query): Builder => $scopedBranchId !== null
-                    ? $query->forBranch((int) $scopedBranchId)
+                    ? $query->forBranch($scopedBranchId)
                     : $query,
             ]);
     }

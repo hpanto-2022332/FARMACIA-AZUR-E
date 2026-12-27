@@ -7,6 +7,7 @@ use App\Models\InventoryBackup;
 use App\Services\InventoryBackupService;
 use App\Services\InventoryExcelImportService;
 use App\Services\InventoryPurgeService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -84,12 +85,14 @@ class InventoryExcelImportPage extends Page
 
     public function mount(): void
     {
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $this->defaultBranchId = $user->branch_id;
+        if ($scopedBranchId !== null) {
+            $this->defaultBranchId = $scopedBranchId;
+            $this->purgeBranch = (string) $scopedBranchId;
         } else {
             $this->defaultBranchId = Branch::query()->where('is_active', true)->orderBy('id')->value('id');
+            $this->purgeBranch = 'all';
         }
 
         $this->syncBranchUrlFromSelected();
@@ -197,11 +200,11 @@ class InventoryExcelImportPage extends Page
     #[Computed]
     public function backups(): Collection
     {
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
         return InventoryBackup::query()
             ->with(['branch', 'creator'])
-            ->when($user && ! $user->hasGlobalBranchAccess(), fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->when($scopedBranchId !== null, fn ($q) => $q->where('branch_id', $scopedBranchId))
             ->latest('id')
             ->limit(25)
             ->get();

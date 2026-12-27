@@ -83,6 +83,10 @@ class AdminPanelProvider extends PanelProvider
                 fn (): View => view('filament.components.login-password-help'),
             )
             ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_START,
+                fn (): View => view('filament.components.sidebar-branch-switcher'),
+            )
+            ->renderHook(
                 PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,
                 fn (): View => view('filament.components.page-help-button'),
             )

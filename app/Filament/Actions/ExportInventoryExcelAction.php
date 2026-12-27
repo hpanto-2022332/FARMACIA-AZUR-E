@@ -5,6 +5,7 @@ namespace App\Filament\Actions;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Laboratory;
+use App\Support\BranchContext;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -63,7 +64,7 @@ class ExportInventoryExcelAction
                             ->pluck('name', 'id')
                             ->all())
                         ->placeholder('Todas las sucursales (Consolidado)')
-                        ->default($isGlobal ? null : $user?->branch_id)
+                        ->default(BranchContext::activeBranchId())
                         ->disabled(! $isGlobal)
                         ->dehydrated($isGlobal)
                         ->native(false),

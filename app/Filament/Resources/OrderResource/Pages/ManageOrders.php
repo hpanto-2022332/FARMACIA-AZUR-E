@@ -6,6 +6,7 @@ use App\Filament\Resources\OrderResource;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\BranchContext;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ManageRecords;
@@ -30,8 +31,11 @@ class ManageOrders extends ManageRecords
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Cerrar')
                 ->modalContent(function () {
+                    $scopedBranchId = BranchContext::activeBranchId();
+
                     $stats = DB::table('orders')
                         ->whereNotNull('cashier_id')
+                        ->when($scopedBranchId !== null, fn ($q) => $q->where('branch_id', $scopedBranchId))
                         ->groupBy('cashier_id')
                         ->selectRaw(
                             'cashier_id, '
@@ -45,6 +49,7 @@ class ManageOrders extends ManageRecords
 
                     $rows = User::query()
                         ->with('branch')
+                        ->when($scopedBranchId !== null, fn (Builder $q) => $q->where('branch_id', $scopedBranchId))
                         ->orderBy('name')
                         ->get()
                         ->map(function (User $u) use ($stats): array {
@@ -79,6 +84,10 @@ class ManageOrders extends ManageRecords
      */
     public function getTabs(): array
     {
+        if (BranchContext::activeBranchId() !== null) {
+            return [];
+        }
+
         $tabs = [];
 
         foreach (Branch::query()->where('is_active', true)->orderBy('id')->get() as $branch) {

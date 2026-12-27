@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\Branch;
 use App\Services\SalesAnalyticsService;
+use App\Support\BranchContext;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 
@@ -26,15 +27,7 @@ class WeeklySalesOverviewChart extends ChartWidget
 
     protected function resolveBranchId(): ?int
     {
-        $user = auth()->user();
-
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            return $user->branch_id;
-        }
-
-        $raw = $this->pageFilters['branch_id'] ?? null;
-
-        return filled($raw) ? (int) $raw : null;
+        return BranchContext::activeBranchId(auth()->user());
     }
 
     public function getHeading(): string

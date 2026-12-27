@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Support\BranchContext;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
 
@@ -46,11 +47,20 @@ class UserSessionOverviewWidget extends Widget
             ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
             ->implode('');
 
+        $activeBranch = BranchContext::activeBranch($user);
+        if ($user?->hasGlobalBranchAccess()) {
+            $branchLabel = $activeBranch
+                ? "Viendo: {$activeBranch->name}"
+                : 'Ambas sucursales (Global)';
+        } else {
+            $branchLabel = $user?->branch?->name ?? 'Sin sucursal asignada';
+        }
+
         return [
             'user' => $user,
             'initials' => $initials !== '' ? $initials : 'US',
             'roleLabel' => $roleLabels[$roleKey] ?? ucfirst(str_replace('_', ' ', $roleKey)),
-            'branchLabel' => $user?->branch?->name ?? ($user?->hasGlobalBranchAccess() ? 'Ambas sucursales (Global)' : 'Sin sucursal asignada'),
+            'branchLabel' => $branchLabel,
             'logoutUrl' => Filament::getLogoutUrl(),
             'posUrl' => url('/admin/pos-cashier-page'),
             'profileUrl' => Filament::getProfileUrl(),

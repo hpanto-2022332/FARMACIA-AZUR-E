@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BranchContextController;
 use App\Http\Controllers\CashSessionReportController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InventoryBackupController;
@@ -12,6 +13,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::middleware(['web', 'auth'])->group(function (): void {
+    Route::post('/admin/branch-context', [BranchContextController::class, 'switch'])
+        ->name('admin.branch-context.switch');
+
     Route::get('/admin/pos/orders/{order}/receipt', [PosReceiptController::class, 'show'])
         ->name('pos.orders.receipt');
 

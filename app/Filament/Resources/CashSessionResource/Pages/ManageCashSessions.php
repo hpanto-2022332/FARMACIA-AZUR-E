@@ -6,6 +6,7 @@ use App\Filament\Resources\CashSessionResource;
 use App\Models\Branch;
 use App\Models\CashSession;
 use App\Services\CashSessionService;
+use App\Support\BranchContext;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -43,7 +44,7 @@ class ManageCashSessions extends ManageRecords
      */
     public function getTabs(): array
     {
-        if (! (auth()->user()?->hasGlobalBranchAccess() ?? false)) {
+        if (! (auth()->user()?->hasGlobalBranchAccess() ?? false) || BranchContext::activeBranchId() !== null) {
             return [];
         }
 

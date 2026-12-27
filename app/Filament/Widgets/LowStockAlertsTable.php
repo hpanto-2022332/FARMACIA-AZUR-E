@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\Branch;
 use App\Models\Product;
+use App\Support\BranchContext;
 use App\Support\StockAlerts;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\Widget;
@@ -23,14 +24,7 @@ class LowStockAlertsTable extends Widget
      */
     protected function getViewData(): array
     {
-        $user = auth()->user();
-
-        if ($user && ! $user->hasGlobalBranchAccess()) {
-            $branchId = $user->branch_id;
-        } else {
-            $rawBranchFilter = $this->pageFilters['branch_id'] ?? null;
-            $branchId = filled($rawBranchFilter) ? (int) $rawBranchFilter : null;
-        }
+        $branchId = BranchContext::activeBranchId(auth()->user());
 
         $rawRows = StockAlerts::lowStockRows($branchId);
         $topRows = $rawRows->sortBy('stock_base')->take(25)->values();

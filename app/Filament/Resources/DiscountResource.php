@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\DiscountResource\Pages\ManageDiscounts;
 use App\Models\Discount;
 use App\Models\InventoryBatch;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -85,6 +86,16 @@ class DiscountResource extends Resource
         return static::canDelete($record) ? Response::allow() : Response::deny();
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        $scopedBranchId = BranchContext::activeBranchId();
+
+        return parent::getEloquentQuery()
+            ->when($scopedBranchId !== null, fn (Builder $q) => $q->where(
+                fn (Builder $sub) => $sub->whereNull('branch_id')->orWhere('branch_id', $scopedBranchId)
+            ));
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema
@@ -141,6 +152,7 @@ class DiscountResource extends Resource
                 Select::make('branch_id')
                     ->label('Sucursal (opcional)')
                     ->relationship('branch', 'name')
+                    ->default(fn (): ?int => BranchContext::activeBranchId())
                     ->placeholder('Todas las sucursales')
                     ->live()
                     ->nullable(),

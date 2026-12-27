@@ -13,6 +13,7 @@ use App\Services\DiscountService;
 use App\Services\FelService;
 use App\Services\OrderService;
 use App\Services\SystemSettingsService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -109,7 +110,8 @@ class PosCashierPage extends Page
         if ($user && ! $user->hasGlobalBranchAccess()) {
             $this->branchId = $user->branch_id;
         } else {
-            $this->branchId = Branch::query()->where('is_active', true)->orderBy('id')->value('id');
+            $this->branchId = BranchContext::activeBranchId($user)
+                ?? Branch::query()->where('is_active', true)->orderBy('id')->value('id');
         }
 
         $this->openingCashAmount = number_format(

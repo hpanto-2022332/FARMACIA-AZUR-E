@@ -7,6 +7,7 @@ use App\Models\MonthlyClosing;
 use App\Models\Order;
 use App\Services\AccountingClosingService;
 use App\Services\SalesAnalyticsService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -77,11 +78,11 @@ class MonthlyAccountingPage extends Page
     #[Computed]
     public function branches(): Collection
     {
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
         return Branch::query()
             ->where('is_active', true)
-            ->when($user && ! $user->isSuperAdmin(), fn ($q) => $q->whereKey($user->branch_id))
+            ->when($scopedBranchId !== null, fn ($q) => $q->whereKey($scopedBranchId))
             ->orderBy('id')
             ->get();
     }
@@ -135,7 +136,7 @@ class MonthlyAccountingPage extends Page
     #[Computed]
     public function consolidatedSummary(): ?array
     {
-        if (! $this->isSuperAdmin) {
+        if (! $this->isSuperAdmin || BranchContext::activeBranchId() !== null) {
             return null;
         }
 
@@ -145,11 +146,11 @@ class MonthlyAccountingPage extends Page
     #[Computed]
     public function closingHistory(): Collection
     {
-        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId();
 
         return MonthlyClosing::query()
             ->with(['branch', 'closedBy'])
-            ->when($user && ! $user->isSuperAdmin(), fn ($q) => $q->where('branch_id', $user->branch_id))
+            ->when($scopedBranchId !== null, fn ($q) => $q->where('branch_id', $scopedBranchId))
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->orderByDesc('closed_at')

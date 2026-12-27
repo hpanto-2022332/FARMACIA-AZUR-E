@@ -11,6 +11,7 @@ use App\Models\Laboratory;
 use App\Models\Product;
 use App\Services\InventoryService;
 use App\Services\SystemSettingsService;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -126,19 +127,15 @@ class ProductResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $user = auth()->user();
-        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
-        $branchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+        $branchId = BranchContext::activeBranchId($user);
         $today = now()->toDateString();
 
         $query = parent::getEloquentQuery()
             ->with(['category', 'laboratory', 'presentations', 'branchProducts.branch']);
 
-        if (! $isGlobal && $branchId !== null) {
+        if ($branchId !== null) {
             $query
-                ->where(function (Builder $q) use ($branchId): void {
-                    $q->whereHas('branchProducts', fn (Builder $bp) => $bp->where('branch_id', $branchId))
-                        ->orWhereHas('inventoryBatches', fn (Builder $ib) => $ib->where('branch_id', $branchId));
-                })
+                ->forBranch($branchId)
                 ->withSum(['inventoryBatches as available_stock_sum' => fn (Builder $q) => $q
                     ->where('expiration_date', '>=', $today)
                     ->where('branch_id', $branchId),
@@ -507,9 +504,7 @@ class ProductResource extends Resource
                         Select::make('initial_branch_id')
                             ->label('Sucursal donde ingresa')
                             ->options(fn (): array => static::branchOptionsForUser())
-                            ->default(fn (): ?int => auth()->user()?->hasGlobalBranchAccess()
-                                ? null
-                                : auth()->user()?->branch_id)
+                            ->default(fn (): ?int => BranchContext::activeBranchId())
                             ->disabled(fn (): bool => ! (auth()->user()?->hasGlobalBranchAccess() ?? false))
                             ->dehydrated()
                             ->required()
@@ -662,13 +657,14 @@ class ProductResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $isGlobal = auth()->user()?->hasGlobalBranchAccess() ?? false;
-        $activeBranches = $isGlobal
+        $scopedBranchId = BranchContext::activeBranchId();
+        $showAllBranchColumns = $scopedBranchId === null && (auth()->user()?->hasGlobalBranchAccess() ?? false);
+        $activeBranches = $showAllBranchColumns
             ? Branch::query()->where('is_active', true)->orderBy('id')->get()
             : collect();
 
         $stockColumns = [];
-        if ($isGlobal && $activeBranches->isNotEmpty()) {
+        if ($showAllBranchColumns && $activeBranches->isNotEmpty()) {
             foreach ($activeBranches as $branch) {
                 $alias = 'stock_branch_' . $branch->id;
                 $shortName = str_replace('Sucursal ', '', $branch->name);
@@ -771,7 +767,7 @@ class ProductResource extends Resource
                 SelectFilter::make('branch_scope')
                     ->label('Sucursal con existencias / catálogo')
                     ->options(fn (): array => Branch::query()->where('is_active', true)->orderBy('id')->pluck('name', 'id')->all())
-                    ->visible(fn (): bool => auth()->user()?->hasGlobalBranchAccess() ?? false)
+                    ->visible(fn (): bool => (auth()->user()?->hasGlobalBranchAccess() ?? false) && BranchContext::activeBranchId() === null)
                     ->query(function (Builder $query, array $data): Builder {
                         $branchId = $data['value'] ?? null;
                         if (! $branchId) {
@@ -818,9 +814,7 @@ class ProductResource extends Resource
                         Select::make('branch_id')
                             ->label('Sucursal')
                             ->options(fn (): array => static::branchOptionsForUser())
-                            ->default(fn (): ?int => auth()->user()?->hasGlobalBranchAccess()
-                                ? null
-                                : auth()->user()?->branch_id)
+                            ->default(fn (): ?int => BranchContext::activeBranchId())
                             ->placeholder('Elige la sucursal (Sumpango o Guatemala)')
                             ->disabled(fn (): bool => ! (auth()->user()?->hasGlobalBranchAccess() ?? false))
                             ->dehydrated()
@@ -908,10 +902,10 @@ class ProductResource extends Resource
                     ->modalHeading(fn (Product $record): string => "Editar existencias — {$record->name}")
                     ->modalDescription('Corrige el conteo real de un lote (ej. si ingresaste 7 y en realidad llegaron 6). El cambio queda registrado automáticamente en el Kardex.')
                     ->fillForm(function (Product $record): array {
-                        $user = auth()->user();
+                        $scopedBranchId = BranchContext::activeBranchId();
                         $batch = InventoryBatch::query()
                             ->where('product_id', $record->id)
-                            ->when($user && ! $user->hasGlobalBranchAccess(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
+                            ->when($scopedBranchId !== null, fn (Builder $q) => $q->where('branch_id', $scopedBranchId))
                             ->orderByDesc('updated_at')
                             ->orderBy('expiration_date')
                             ->first();
@@ -930,12 +924,12 @@ class ProductResource extends Resource
                         Select::make('batch_id')
                             ->label('Lote a corregir')
                             ->options(function (Product $record): array {
-                                $user = auth()->user();
+                                $scopedBranchId = BranchContext::activeBranchId();
 
                                 return InventoryBatch::query()
                                     ->with('branch:id,name')
                                     ->where('product_id', $record->id)
-                                    ->when($user && ! $user->hasGlobalBranchAccess(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
+                                    ->when($scopedBranchId !== null, fn (Builder $q) => $q->where('branch_id', $scopedBranchId))
                                     ->orderBy('expiration_date')
                                     ->get()
                                     ->mapWithKeys(fn (InventoryBatch $b): array => [

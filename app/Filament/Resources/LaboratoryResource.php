@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\LaboratoryResource\Pages\ManageLaboratories;
 use App\Models\Branch;
 use App\Models\Laboratory;
+use App\Support\BranchContext;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -105,14 +106,12 @@ class LaboratoryResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        $user = auth()->user();
-        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
-        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+        $scopedBranchId = BranchContext::activeBranchId();
 
         return parent::getEloquentQuery()
             ->withCount([
                 'products as products_count' => fn (Builder $query): Builder => $scopedBranchId !== null
-                    ? $query->forBranch((int) $scopedBranchId)
+                    ? $query->forBranch($scopedBranchId)
                     : $query,
             ]);
     }
@@ -159,9 +158,7 @@ class LaboratoryResource extends Resource
 
     protected static function renderProductsModal(Laboratory $record)
     {
-        $user = auth()->user();
-        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
-        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+        $scopedBranchId = BranchContext::activeBranchId();
         $today = now()->toDateString();
 
         $branches = Branch::query()

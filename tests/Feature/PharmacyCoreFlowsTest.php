@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Contracts\FelProviderInterface;
 use App\Filament\Resources\InventoryBatchResource;
 use App\Filament\Resources\ProductResource;
+use App\Filament\Resources\UserResource;
 use App\Models\Branch;
 use App\Models\BranchProduct;
 use App\Models\Category;
@@ -23,6 +24,7 @@ use App\Services\DiscountService;
 use App\Services\FelService;
 use App\Services\InventoryService;
 use App\Services\OrderService;
+use App\Support\BranchContext;
 use App\Support\StockAlerts;
 use Filament\Panel;
 use Illuminate\Database\QueryException;
@@ -870,5 +872,78 @@ class PharmacyCoreFlowsTest extends TestCase
         $this->actingAs($this->superAdmin)
             ->get(route('pos.orders.receipt', $orderOtherBranch))
             ->assertOk();
+    }
+
+    public function test_global_branch_context_switcher_filters_queries_and_blocks_employees(): void
+    {
+        $empleadaGua = User::create([
+            'name' => 'Empleada Capital',
+            'username' => 'empleada_cap_ctx',
+            'email' => 'emp_cap_ctx@test.local',
+            'password' => 'Secret123!',
+            'branch_id' => $this->guatemala->id,
+            'is_active' => true,
+        ]);
+        $empleadaGua->syncRoles(['empleada']);
+
+        [$prodSum] = $this->createProductWithPresentation('Producto Sumpango CTX', 10.00);
+        BranchProduct::create(['branch_id' => $this->sumpango->id, 'product_id' => $prodSum->id, 'is_available' => true]);
+        $batchSum = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $prodSum->id,
+            'batch_number' => 'L-CTX-SUM',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 10,
+            'cost_price' => 4,
+        ]);
+
+        [$prodGua] = $this->createProductWithPresentation('Producto Capital CTX', 15.00);
+        BranchProduct::create(['branch_id' => $this->guatemala->id, 'product_id' => $prodGua->id, 'is_available' => true]);
+        $batchGua = InventoryBatch::create([
+            'branch_id' => $this->guatemala->id,
+            'product_id' => $prodGua->id,
+            'batch_number' => 'L-CTX-GUA',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 12,
+            'cost_price' => 6,
+        ]);
+
+        // Super Admin cambia a Sumpango.
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.branch-context.switch'), ['branch_id' => $this->sumpango->id])
+            ->assertRedirect();
+
+        $this->assertSame($this->sumpango->id, BranchContext::activeBranchId());
+        $this->assertSame([$prodSum->id], ProductResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertSame([$batchSum->id], InventoryBatchResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertSame([$this->empleadaSum->id], UserResource::getEloquentQuery()->pluck('id')->all());
+
+        // Super Admin cambia a La Capital (Guatemala).
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.branch-context.switch'), ['branch_id' => $this->guatemala->id])
+            ->assertRedirect();
+
+        $this->assertSame($this->guatemala->id, BranchContext::activeBranchId());
+        $this->assertSame([$prodGua->id], ProductResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertSame([$batchGua->id], InventoryBatchResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertSame([$empleadaGua->id], UserResource::getEloquentQuery()->pluck('id')->all());
+
+        // Super Admin vuelve a Ambas (null).
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.branch-context.switch'), ['branch_id' => ''])
+            ->assertRedirect();
+
+        $this->assertNull(BranchContext::activeBranchId());
+        $allProducts = ProductResource::getEloquentQuery()->pluck('id')->all();
+        $this->assertContains($prodSum->id, $allProducts);
+        $this->assertContains($prodGua->id, $allProducts);
+        $this->assertGreaterThanOrEqual(3, UserResource::getEloquentQuery()->count());
+
+        // Empleada recibe 403 al intentar cambiar de sede y sigue atada a la suya.
+        $this->actingAs($this->empleadaSum)
+            ->post(route('admin.branch-context.switch'), ['branch_id' => $this->guatemala->id])
+            ->assertForbidden();
+
+        $this->assertSame($this->sumpango->id, BranchContext::activeBranchId($this->empleadaSum));
     }
 }
