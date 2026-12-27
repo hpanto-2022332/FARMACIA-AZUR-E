@@ -166,6 +166,36 @@ class Product extends Model
     }
 
     /**
+     * Descompone una cantidad en unidades base en cajas, blísters sueltos y unidades sueltas.
+     *
+     * @return array{boxes: int, blisters: int, units: int}
+     */
+    public function decomposeBaseUnits(int $baseUnits): array
+    {
+        $remaining = max(0, $baseUnits);
+        $boxes = 0;
+        $blisters = 0;
+
+        $perBox = (int) $this->units_per_box;
+        if ($perBox > 1) {
+            $boxes = intdiv($remaining, $perBox);
+            $remaining %= $perBox;
+        }
+
+        $perBlister = static::usesBlisters($this->pharmaceutical_form) ? (int) $this->units_per_blister : 0;
+        if ($perBlister > 1) {
+            $blisters = intdiv($remaining, $perBlister);
+            $remaining %= $perBlister;
+        }
+
+        return [
+            'boxes' => $boxes,
+            'blisters' => $blisters,
+            'units' => $remaining,
+        ];
+    }
+
+    /**
      * Actualiza units_per_pack de las presentaciones tipificadas según el empaque del producto
      * (no crea ni borra presentaciones y respeta los precios).
      */

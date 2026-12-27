@@ -95,7 +95,7 @@ class PageGuides
                 'tips' => [
                     'Para Tabletas o Cápsulas podrás indicar unidades por blíster y blísters por caja. Para Sueros, Jarabes o Cremas solo ingresa cuántos frascos/tubos hay.',
                     'Puedes crear o editar una Categoría o Casa Farmacéutica directamente desde el botón "+" / lápiz dentro del formulario sin salir de aquí.',
-                    'Usa el botón "Ingresar existencias" en cada fila para sumar stock nuevo en cualquier momento.',
+                    'Usa el botón "Ingresar existencias" en cada fila para sumar stock nuevo y "Editar existencias" si hubo un error de conteo (ej. ingresaste 7 y eran 6).',
                     'Usa "Precios" en cada fila para cambiar precios rápido. Solo el Super Admin puede eliminar productos sin ventas.',
                 ],
             ],
@@ -104,7 +104,7 @@ class PageGuides
                 'summary' => 'Controla las existencias reales por lote, fecha de vencimiento y ubicación en cada sucursal.',
                 'tips' => [
                     'El sistema descuenta automáticamente primero el lote que vence antes (FEFO).',
-                    'Usa "Movimiento / Ajuste" para entradas manuales, mermas o bajas por vencimiento. Solo el Super Admin puede eliminar lotes sin ventas.',
+                    'Usa "Editar" para corregir directamente la existencia, fecha o lote (queda trazado en Kardex), o "Movimiento / Ajuste" para entradas, mermas o bajas por vencimiento.',
                 ],
             ],
             'filament.admin.resources.inventory-movements.index' => [

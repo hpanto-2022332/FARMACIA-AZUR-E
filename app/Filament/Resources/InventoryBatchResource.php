@@ -226,12 +226,17 @@ class InventoryBatchResource extends Resource
                     ->label('Fecha de vencimiento')
                     ->required(),
                 TextInput::make('quantity')
-                    ->label('Cantidad a ingresar')
+                    ->label(fn (string $operation): string => $operation === 'edit' ? 'Existencia actual (unidades base)' : 'Cantidad a ingresar')
                     ->numeric()
-                    ->minValue(1)
+                    ->minValue(fn (string $operation): int => $operation === 'edit' ? 0 : 1)
                     ->required()
-                    ->disabledOn('edit')
-                    ->helperText('Para modificar stock existente use la acción "Movimiento / Ajuste" para registrar en Kardex.'),
+                    ->helperText('Si cambias la existencia al editar, el sistema registrará automáticamente la diferencia en el Kardex como ajuste.'),
+                TextInput::make('adjustment_reason')
+                    ->label('Motivo de corrección (si cambias la cantidad)')
+                    ->placeholder('Ej. Error de conteo: vinieron 6 en vez de 7')
+                    ->visibleOn('edit')
+                    ->dehydrated(true)
+                    ->maxLength(255),
                 TextInput::make('cost_price')
                     ->label('Costo (del paquete elegido o unidad base)')
                     ->numeric()
@@ -402,7 +407,28 @@ class InventoryBatchResource extends Resource
                                 ->send();
                         }
                     }),
-                EditAction::make()->label('Editar'),
+                EditAction::make()
+                    ->label('Editar')
+                    ->using(function (InventoryBatch $record, array $data): InventoryBatch {
+                        $newQty = (int) ($data['quantity'] ?? $record->quantity);
+                        $reason = trim((string) ($data['adjustment_reason'] ?? '')) ?: 'Corrección manual desde Lotes y Vencimientos';
+                        unset($data['quantity'], $data['adjustment_reason']);
+
+                        $record->update($data);
+
+                        if ($newQty !== (int) $record->quantity) {
+                            app(InventoryService::class)->setBatchExactStock(
+                                batchId: (int) $record->id,
+                                boxes: 0,
+                                blisters: 0,
+                                units: $newQty,
+                                userId: (int) auth()->id(),
+                                reason: $reason,
+                            );
+                        }
+
+                        return $record->fresh();
+                    }),
                 DeleteAction::make()
                     ->label('Eliminar')
                     ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)

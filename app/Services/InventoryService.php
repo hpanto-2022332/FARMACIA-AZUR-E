@@ -7,6 +7,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Models\StockTransfer;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -212,6 +213,84 @@ class InventoryService
             ]);
 
             return $batch;
+        });
+    }
+
+    /**
+     * Ajusta el stock de un lote al conteo físico exacto (cajas + blísters + unidades),
+     * validando sucursal y dejando trazabilidad automática como 'ajuste' en Kardex.
+     *
+     * @return array{batch: InventoryBatch, previous: int, new: int, delta: int}
+     */
+    public function setBatchExactStock(
+        int $batchId,
+        int $boxes,
+        int $blisters,
+        int $units,
+        int $userId,
+        string $reason
+    ): array {
+        $cleanReason = trim($reason);
+        if ($cleanReason === '') {
+            throw new InvalidArgumentException('Indica el motivo de la corrección de existencias.');
+        }
+
+        if ($boxes < 0 || $blisters < 0 || $units < 0) {
+            throw new InvalidArgumentException('Las cantidades no pueden ser negativas.');
+        }
+
+        return DB::transaction(function () use ($batchId, $boxes, $blisters, $units, $userId, $cleanReason): array {
+            $batch = InventoryBatch::whereKey($batchId)
+                ->with('product')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $user = User::findOrFail($userId);
+            if (! $user->hasGlobalBranchAccess() && (int) $user->branch_id !== (int) $batch->branch_id) {
+                throw new InvalidArgumentException('No tienes permiso para corregir existencias de otra sucursal.');
+            }
+
+            $product = $batch->product;
+            $unitsPerBox = (int) ($product?->units_per_box ?: ($product?->unitsForPackType('caja') ?? 0));
+            $unitsPerBlister = ($product && Product::usesBlisters($product->pharmaceutical_form))
+                ? (int) ($product->units_per_blister ?: 0)
+                : 0;
+
+            if ($boxes > 0 && $unitsPerBox <= 1) {
+                throw new InvalidArgumentException('Este producto no tiene definidas las unidades por caja.');
+            }
+
+            if ($blisters > 0 && $unitsPerBlister <= 1) {
+                throw new InvalidArgumentException('Este producto no tiene definidas las unidades por blíster.');
+            }
+
+            $newQuantity = ($boxes * max(1, $unitsPerBox)) + ($blisters * max(1, $unitsPerBlister)) + $units;
+            $previousQuantity = (int) $batch->quantity;
+            $delta = $newQuantity - $previousQuantity;
+
+            if ($delta !== 0) {
+                $batch->quantity = $newQuantity;
+                $batch->save();
+
+                $prevFmt = $product ? $product->formatBaseUnits($previousQuantity) : "{$previousQuantity} u.";
+                $newFmt = $product ? $product->formatBaseUnits($newQuantity) : "{$newQuantity} u.";
+
+                InventoryMovement::create([
+                    'branch_id' => $batch->branch_id,
+                    'inventory_batch_id' => $batch->id,
+                    'user_id' => $userId,
+                    'type' => 'ajuste',
+                    'quantity' => $delta,
+                    'notes' => "Corrección de existencias ({$prevFmt} -> {$newFmt}): {$cleanReason}",
+                ]);
+            }
+
+            return [
+                'batch' => $batch->fresh(),
+                'previous' => $previousQuantity,
+                'new' => $newQuantity,
+                'delta' => $delta,
+            ];
         });
     }
 

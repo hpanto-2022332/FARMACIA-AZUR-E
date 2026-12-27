@@ -6,6 +6,7 @@ use App\Filament\Resources\ProductResource\Pages\ManageProducts;
 use App\Models\Branch;
 use App\Models\BranchProduct;
 use App\Models\Category;
+use App\Models\InventoryBatch;
 use App\Models\Laboratory;
 use App\Models\Product;
 use App\Services\InventoryService;
@@ -867,6 +868,152 @@ class ProductResource extends Resource
                         } catch (Throwable $exception) {
                             Notification::make()
                                 ->title('No se pudieron ingresar las existencias')
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+                Action::make('editar_existencias')
+                    ->label('Editar existencias')
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->color('warning')
+                    ->visible(fn (): bool => auth()->user()?->canManageInventory() ?? false)
+                    ->modalHeading(fn (Product $record): string => "Editar existencias — {$record->name}")
+                    ->modalDescription('Corrige el conteo real de un lote (ej. si ingresaste 7 y en realidad llegaron 6). El cambio queda registrado automáticamente en el Kardex.')
+                    ->fillForm(function (Product $record): array {
+                        $user = auth()->user();
+                        $batch = InventoryBatch::query()
+                            ->where('product_id', $record->id)
+                            ->when($user && ! $user->hasGlobalBranchAccess(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
+                            ->orderByDesc('updated_at')
+                            ->orderBy('expiration_date')
+                            ->first();
+
+                        $parts = $batch ? $record->decomposeBaseUnits((int) $batch->quantity) : ['boxes' => 0, 'blisters' => 0, 'units' => 0];
+
+                        return [
+                            'batch_id' => $batch?->id,
+                            'boxes' => $parts['boxes'],
+                            'blisters' => $parts['blisters'],
+                            'units' => $parts['units'],
+                            'notes' => 'Error de conteo al ingresar pedido',
+                        ];
+                    })
+                    ->schema([
+                        Select::make('batch_id')
+                            ->label('Lote a corregir')
+                            ->options(function (Product $record): array {
+                                $user = auth()->user();
+
+                                return InventoryBatch::query()
+                                    ->with('branch:id,name')
+                                    ->where('product_id', $record->id)
+                                    ->when($user && ! $user->hasGlobalBranchAccess(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
+                                    ->orderBy('expiration_date')
+                                    ->get()
+                                    ->mapWithKeys(fn (InventoryBatch $b): array => [
+                                        $b->id => sprintf(
+                                            '%s · Lote %s · Vence %s — Actual: %s',
+                                            $b->branch?->name ?? 'Sucursal',
+                                            $b->batch_number,
+                                            $b->expiration_date?->format('d/m/Y') ?? '-',
+                                            $record->formatBaseUnits((int) $b->quantity)
+                                        ),
+                                    ])
+                                    ->all();
+                            })
+                            ->placeholder('No hay lotes registrados para este producto')
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set, Product $record): void {
+                                if (! $state) {
+                                    $set('boxes', 0);
+                                    $set('blisters', 0);
+                                    $set('units', 0);
+
+                                    return;
+                                }
+
+                                $batch = InventoryBatch::find((int) $state);
+                                if (! $batch) {
+                                    return;
+                                }
+
+                                $parts = $record->decomposeBaseUnits((int) $batch->quantity);
+                                $set('boxes', $parts['boxes']);
+                                $set('blisters', $parts['blisters']);
+                                $set('units', $parts['units']);
+                            }),
+                        TextInput::make('boxes')
+                            ->label('Cajas reales')
+                            ->numeric()
+                            ->minValue(0)
+                            ->default(0)
+                            ->visible(fn (Product $record): bool => (int) $record->units_per_box > 1)
+                            ->live(onBlur: true),
+                        TextInput::make('blisters')
+                            ->label('Blísters sueltos reales')
+                            ->numeric()
+                            ->minValue(0)
+                            ->default(0)
+                            ->visible(fn (Product $record): bool => Product::usesBlisters($record->pharmaceutical_form) && (int) $record->units_per_blister > 1)
+                            ->live(onBlur: true),
+                        TextInput::make('units')
+                            ->label(fn (Product $record): string => Product::usesBlisters($record->pharmaceutical_form)
+                                ? 'Pastillas / cápsulas sueltas reales'
+                                : 'Cantidad real (' . ($record->base_unit_name ?: 'Unidades') . ')')
+                            ->numeric()
+                            ->minValue(0)
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->helperText(function (Get $get, Product $record): string {
+                                $batchId = (int) $get('batch_id');
+                                $previous = $batchId > 0 ? (int) (InventoryBatch::whereKey($batchId)->value('quantity') ?? 0) : 0;
+                                $perBox = (int) $record->units_per_box;
+                                $perBlister = Product::usesBlisters($record->pharmaceutical_form) ? (int) $record->units_per_blister : 0;
+                                $boxes = $perBox > 1 ? max(0, (int) $get('boxes')) : 0;
+                                $blisters = $perBlister > 1 ? max(0, (int) $get('blisters')) : 0;
+                                $units = max(0, (int) $get('units'));
+                                $newTotal = ($boxes * max(1, $perBox)) + ($blisters * max(1, $perBlister)) + $units;
+                                $delta = $newTotal - $previous;
+                                $deltaLabel = $delta > 0 ? "+{$delta}" : (string) $delta;
+
+                                return "Antes: {$record->formatBaseUnits($previous)} → Nuevo: {$record->formatBaseUnits($newTotal)} (Diferencia: {$deltaLabel} u. base)";
+                            }),
+                        Textarea::make('notes')
+                            ->label('Motivo de la corrección')
+                            ->required()
+                            ->rows(2),
+                    ])
+                    ->action(function (Product $record, array $data): void {
+                        try {
+                            $result = app(InventoryService::class)->setBatchExactStock(
+                                batchId: (int) $data['batch_id'],
+                                boxes: (int) ($data['boxes'] ?? 0),
+                                blisters: (int) ($data['blisters'] ?? 0),
+                                units: (int) ($data['units'] ?? 0),
+                                userId: (int) auth()->id(),
+                                reason: (string) $data['notes'],
+                            );
+
+                            if ($result['delta'] === 0) {
+                                Notification::make()
+                                    ->title('No hubo cambios en las existencias')
+                                    ->body("El lote conserva {$record->formatBaseUnits($result['new'])}.")
+                                    ->info()
+                                    ->send();
+
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title('Existencias corregidas y registradas en Kardex')
+                                ->body("Antes: {$record->formatBaseUnits($result['previous'])} → Ahora: {$record->formatBaseUnits($result['new'])}.")
+                                ->success()
+                                ->send();
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title('No se pudieron corregir las existencias')
                                 ->body($exception->getMessage())
                                 ->danger()
                                 ->send();

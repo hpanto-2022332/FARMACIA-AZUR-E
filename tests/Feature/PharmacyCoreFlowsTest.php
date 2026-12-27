@@ -8,6 +8,7 @@ use App\Models\BranchProduct;
 use App\Models\Category;
 use App\Models\Discount;
 use App\Models\InventoryBatch;
+use App\Models\InventoryMovement;
 use App\Models\Invoice;
 use App\Models\Laboratory;
 use App\Models\MonthlyClosing;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\CashSessionService;
 use App\Services\DiscountService;
 use App\Services\FelService;
+use App\Services\InventoryService;
 use App\Services\OrderService;
 use App\Support\StockAlerts;
 use Filament\Panel;
@@ -624,5 +626,70 @@ class PharmacyCoreFlowsTest extends TestCase
                 'quantity' => 3,
             ]],
         ], $this->empleadaSum->id);
+    }
+
+    public function test_set_batch_exact_stock_corrects_count_logs_kardex_and_enforces_branch(): void
+    {
+        $product = Product::create([
+            'category_id' => $this->category->id,
+            'laboratory_id' => $this->laboratory->id,
+            'name' => 'Amoxicilina 500mg',
+            'pharmaceutical_form' => 'polvo_sobre',
+            'units_per_box' => 10,
+            'price' => 5.00,
+            'min_stock_alert' => 5,
+            'alert_quantity' => 5,
+            'alert_unit' => 'unidad',
+            'is_active' => true,
+        ]);
+
+        $batchSum = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $product->id,
+            'batch_number' => 'L-CORR-SUM',
+            'expiration_date' => now()->addMonths(8)->toDateString(),
+            'quantity' => 70, // 7 cajas x 10
+            'cost_price' => 2.50,
+        ]);
+
+        $batchGua = InventoryBatch::create([
+            'branch_id' => $this->guatemala->id,
+            'product_id' => $product->id,
+            'batch_number' => 'L-CORR-GUA',
+            'expiration_date' => now()->addMonths(8)->toDateString(),
+            'quantity' => 20,
+            'cost_price' => 2.50,
+        ]);
+
+        $service = app(InventoryService::class);
+
+        // 1. Contó 7 cajas y en realidad vinieron 6 cajas (70 -> 60, delta -10).
+        $res1 = $service->setBatchExactStock($batchSum->id, 6, 0, 0, $this->empleadaSum->id, 'Vinieron 6 cajas en vez de 7');
+        $this->assertSame(70, $res1['previous']);
+        $this->assertSame(60, $res1['new']);
+        $this->assertSame(-10, $res1['delta']);
+        $this->assertSame(60, $batchSum->fresh()->quantity);
+        $this->assertSame(['boxes' => 6, 'blisters' => 0, 'units' => 0], $product->decomposeBaseUnits(60));
+
+        $mov = InventoryMovement::query()
+            ->where('inventory_batch_id', $batchSum->id)
+            ->where('type', 'ajuste')
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($mov);
+        $this->assertSame(-10, (int) $mov->quantity);
+
+        // 2. Aumentar stock (60 -> 63) y corregir a 0.
+        $res2 = $service->setBatchExactStock($batchSum->id, 6, 0, 3, $this->empleadaSum->id, 'Aparecieron 3 sobres sueltos');
+        $this->assertSame(3, $res2['delta']);
+        $this->assertSame(63, $batchSum->fresh()->quantity);
+
+        $res3 = $service->setBatchExactStock($batchSum->id, 0, 0, 0, $this->empleadaSum->id, 'Lote vacío tras conteo');
+        $this->assertSame(-63, $res3['delta']);
+        $this->assertSame(0, $batchSum->fresh()->quantity);
+
+        // 3. Empleada de Sumpango no puede corregir lote de Guatemala.
+        $this->expectException(InvalidArgumentException::class);
+        $service->setBatchExactStock($batchGua->id, 1, 0, 0, $this->empleadaSum->id, 'Intento otra sede');
     }
 }
