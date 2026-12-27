@@ -18,6 +18,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use UnitEnum;
@@ -108,6 +109,20 @@ class CategoryResource extends Resource
             ]);
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        $user = auth()->user();
+        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
+        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+
+        return parent::getEloquentQuery()
+            ->withCount([
+                'products as products_count' => fn (Builder $query): Builder => $scopedBranchId !== null
+                    ? $query->forBranch((int) $scopedBranchId)
+                    : $query,
+            ]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -126,7 +141,6 @@ class CategoryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('products_count')
                     ->label('Productos')
-                    ->counts('products')
                     ->badge(),
                 IconColumn::make('is_active')
                     ->label('Activa')

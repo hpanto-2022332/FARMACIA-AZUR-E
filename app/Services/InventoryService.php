@@ -95,6 +95,18 @@ class InventoryService
     }
 
     /**
+     * Verifica en servidor que el usuario tenga permiso sobre la sucursal indicada.
+     */
+    protected function assertBranchAccess(int $userId, int $branchId): void
+    {
+        $user = User::findOrFail($userId);
+
+        if (! $user->canAccessBranch($branchId)) {
+            throw new InvalidArgumentException('No tienes permiso para modificar inventario de otra sucursal.');
+        }
+    }
+
+    /**
      * Ingresa existencias capturadas como cajas + blísters sueltos + unidades sueltas y las convierte
      * a unidades base según el empaque definido en el producto (genera lote y movimiento de Kardex).
      *
@@ -102,6 +114,8 @@ class InventoryService
      */
     public function registerStockByPacks(array $data, int $userId): InventoryBatch
     {
+        $this->assertBranchAccess($userId, (int) $data['branch_id']);
+
         $product = Product::query()->findOrFail((int) $data['product_id']);
 
         $boxes = max(0, (int) ($data['boxes'] ?? 0));
@@ -154,6 +168,8 @@ class InventoryService
      */
     public function registerBatchEntry(array $data, int $userId): InventoryBatch
     {
+        $this->assertBranchAccess($userId, (int) $data['branch_id']);
+
         $rawQuantity = (int) $data['quantity'];
 
         if ($rawQuantity <= 0) {
@@ -245,10 +261,7 @@ class InventoryService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $user = User::findOrFail($userId);
-            if (! $user->hasGlobalBranchAccess() && (int) $user->branch_id !== (int) $batch->branch_id) {
-                throw new InvalidArgumentException('No tienes permiso para corregir existencias de otra sucursal.');
-            }
+            $this->assertBranchAccess($userId, (int) $batch->branch_id);
 
             $product = $batch->product;
             $unitsPerBox = (int) ($product?->units_per_box ?: ($product?->unitsForPackType('caja') ?? 0));
@@ -328,6 +341,8 @@ class InventoryService
         ): InventoryBatch {
             // Bloqueo pesimista para garantizar integridad de stock ante peticiones concurrentes.
             $batch = InventoryBatch::whereKey($batchId)->lockForUpdate()->firstOrFail();
+
+            $this->assertBranchAccess($userId, (int) $batch->branch_id);
 
             if (in_array($type, ['salida', 'venta', 'venta_pos', 'venta_online', 'vencido'], true)) {
                 if ($deltaQuantity <= 0) {

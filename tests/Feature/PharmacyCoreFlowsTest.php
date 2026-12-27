@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Contracts\FelProviderInterface;
+use App\Filament\Resources\InventoryBatchResource;
+use App\Filament\Resources\ProductResource;
 use App\Models\Branch;
 use App\Models\BranchProduct;
 use App\Models\Category;
@@ -691,5 +693,104 @@ class PharmacyCoreFlowsTest extends TestCase
         // 3. Empleada de Sumpango no puede corregir lote de Guatemala.
         $this->expectException(InvalidArgumentException::class);
         $service->setBatchExactStock($batchGua->id, 1, 0, 0, $this->empleadaSum->id, 'Intento otra sede');
+    }
+
+    public function test_strict_branch_isolation_for_employees_across_inventory_products_and_access(): void
+    {
+        $empleadaGua = User::create([
+            'name' => 'Empleada GUA',
+            'username' => 'empleada_gua',
+            'email' => 'emp_gua@test.local',
+            'password' => 'Secret123!',
+            'branch_id' => $this->guatemala->id,
+            'is_active' => true,
+        ]);
+        $empleadaGua->syncRoles(['empleada']);
+
+        [$prodSum] = $this->createProductWithPresentation('Exclusivo Sumpango', 12.00);
+        BranchProduct::create(['branch_id' => $this->sumpango->id, 'product_id' => $prodSum->id, 'is_available' => true]);
+        $batchSum = InventoryBatch::create([
+            'branch_id' => $this->sumpango->id,
+            'product_id' => $prodSum->id,
+            'batch_number' => 'L-ONLY-SUM',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 15,
+            'cost_price' => 5,
+        ]);
+
+        [$prodGua] = $this->createProductWithPresentation('Exclusivo Capital', 18.00);
+        BranchProduct::create(['branch_id' => $this->guatemala->id, 'product_id' => $prodGua->id, 'is_available' => true]);
+        $batchGua = InventoryBatch::create([
+            'branch_id' => $this->guatemala->id,
+            'product_id' => $prodGua->id,
+            'batch_number' => 'L-ONLY-GUA',
+            'expiration_date' => now()->addMonths(6)->toDateString(),
+            'quantity' => 20,
+            'cost_price' => 7,
+        ]);
+
+        // 1. Scope forBranch separa estrictamente productos por sede.
+        $sumIds = Product::query()->forBranch($this->sumpango->id)->pluck('id')->all();
+        $guaIds = Product::query()->forBranch($this->guatemala->id)->pluck('id')->all();
+        $this->assertContains($prodSum->id, $sumIds);
+        $this->assertNotContains($prodGua->id, $sumIds);
+        $this->assertContains($prodGua->id, $guaIds);
+        $this->assertNotContains($prodSum->id, $guaIds);
+
+        // 2. Permisos canEdit en ProductResource e InventoryBatchResource.
+        $this->actingAs($this->empleadaSum);
+        $this->assertTrue(ProductResource::canEdit($prodSum));
+        $this->assertFalse(ProductResource::canEdit($prodGua));
+        $this->assertTrue(InventoryBatchResource::canEdit($batchSum));
+        $this->assertFalse(InventoryBatchResource::canEdit($batchGua));
+
+        $this->actingAs($empleadaGua);
+        $this->assertTrue(ProductResource::canEdit($prodGua));
+        $this->assertFalse(ProductResource::canEdit($prodSum));
+        $this->assertTrue(InventoryBatchResource::canEdit($batchGua));
+        $this->assertFalse(InventoryBatchResource::canEdit($batchSum));
+
+        // 3. InventoryService bloquea modificaciones cruzadas en servidor.
+        $service = app(InventoryService::class);
+        foreach ([
+            fn () => $service->registerBatchEntry([
+                'branch_id' => $this->guatemala->id,
+                'product_id' => $prodGua->id,
+                'batch_number' => 'L-HACK',
+                'expiration_date' => now()->addMonths(6)->toDateString(),
+                'quantity' => 5,
+                'cost_price' => 1,
+            ], $this->empleadaSum->id),
+            fn () => $service->registerStockByPacks([
+                'branch_id' => $this->guatemala->id,
+                'product_id' => $prodGua->id,
+                'units' => 3,
+                'batch_number' => 'L-HACK2',
+                'expiration_date' => now()->addMonths(6)->toDateString(),
+            ], $this->empleadaSum->id),
+            fn () => $service->adjustBatchStock($batchGua->id, 1, 'entrada', $this->empleadaSum->id, 'Intento cruzado'),
+            fn () => $service->adjustBatchStock($batchSum->id, 1, 'entrada', $empleadaGua->id, 'Intento cruzado'),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('InventoryService debió bloquear acceso a otra sucursal.');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('sucursal', mb_strtolower($e->getMessage()));
+            }
+        }
+
+        // 4. Fail-closed: empleada sin branch_id no puede ingresar al panel.
+        $unassignedEmployee = User::create([
+            'name' => 'Empleada Sin Sede',
+            'username' => 'empleada_sinsede',
+            'email' => 'sinsede@test.local',
+            'password' => 'Secret123!',
+            'branch_id' => null,
+            'is_active' => true,
+        ]);
+        $unassignedEmployee->syncRoles(['empleada']);
+
+        $this->assertFalse($unassignedEmployee->canAccessBranch($this->sumpango->id));
+        $this->assertFalse($unassignedEmployee->canAccessPanel(Panel::make()->id('admin')));
     }
 }

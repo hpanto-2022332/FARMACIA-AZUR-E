@@ -18,10 +18,17 @@ class ManageInventoryBatches extends ManageRecords
             ExportInventoryExcelAction::make(),
             CreateAction::make()
                 ->label('Ingresar existencias (nuevo lote)')
-                ->using(fn (array $data) => app(InventoryService::class)->registerBatchEntry(
-                    $data,
-                    (int) auth()->id()
-                )),
+                ->using(function (array $data) {
+                    $user = auth()->user();
+                    $data['branch_id'] = ($user && $user->hasGlobalBranchAccess())
+                        ? (int) ($data['branch_id'] ?? 0)
+                        : (int) ($user?->branch_id ?? 0);
+
+                    return app(InventoryService::class)->registerBatchEntry(
+                        $data,
+                        (int) auth()->id()
+                    );
+                }),
         ];
     }
 }

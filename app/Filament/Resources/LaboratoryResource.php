@@ -18,6 +18,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
@@ -102,6 +103,20 @@ class LaboratoryResource extends Resource
             ]);
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        $user = auth()->user();
+        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
+        $scopedBranchId = ($user && ! $isGlobal) ? $user->branch_id : null;
+
+        return parent::getEloquentQuery()
+            ->withCount([
+                'products as products_count' => fn (Builder $query): Builder => $scopedBranchId !== null
+                    ? $query->forBranch((int) $scopedBranchId)
+                    : $query,
+            ]);
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -112,7 +127,6 @@ class LaboratoryResource extends Resource
                     ->sortable(),
                 TextColumn::make('products_count')
                     ->label('Medicamentos')
-                    ->counts('products')
                     ->badge()
                     ->color('info')
                     ->tooltip('Haz clic para ver los medicamentos de esta casa farmacéutica')
@@ -157,6 +171,12 @@ class LaboratoryResource extends Resource
             ->get();
 
         $query = $record->products()->with(['presentations', 'branchProducts']);
+        if ($scopedBranchId !== null) {
+            $query->forBranch((int) $scopedBranchId);
+        }
+
+        $totalCount = (clone $query)->count();
+
         foreach ($branches as $branch) {
             $alias = 'stock_branch_' . $branch->id;
             $query->withSum(['inventoryBatches as ' . $alias => fn ($q) => $q
@@ -165,7 +185,6 @@ class LaboratoryResource extends Resource
             ], 'quantity');
         }
 
-        $totalCount = $record->products()->count();
         $products = $query->orderBy('name')->limit(300)->get();
 
         return view('filament.laboratories.products-modal', [

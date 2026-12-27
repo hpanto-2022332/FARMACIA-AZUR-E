@@ -103,6 +103,20 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
     }
 
     /**
+     * Indica si el usuario está autorizado para consultar u operar sobre una sucursal específica.
+     */
+    public function canAccessBranch(?int $branchId): bool
+    {
+        if ($this->hasGlobalBranchAccess()) {
+            return true;
+        }
+
+        return $this->branch_id !== null
+            && $branchId !== null
+            && (int) $this->branch_id === (int) $branchId;
+    }
+
+    /**
      * Regla de negocio: solo el Super Admin puede anular ventas en el registro interno.
      */
     public function canVoidSales(): bool
@@ -155,7 +169,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        // Solo usuarios internos activos con al menos un rol operativo pueden ingresar al panel.
+        // Solo usuarios internos activos con rol operativo válido y sucursal asignada (salvo roles globales).
         return $this->is_active === true
             && $this->hasAnyRole([
                 'super_admin',
@@ -165,7 +179,8 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
                 'empleada',
                 'cajero',
                 'bodeguero',
-            ]);
+            ])
+            && ($this->hasGlobalBranchAccess() || $this->branch_id !== null);
     }
 
     /**

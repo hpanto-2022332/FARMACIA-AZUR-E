@@ -17,6 +17,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
@@ -37,6 +38,18 @@ class CashSessionResource extends Resource
     protected static ?string $pluralModelLabel = 'Turnos y Arqueos de Caja';
 
     protected static ?int $navigationSort = 3;
+
+    public static function canViewAny(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->hasGlobalBranchAccess() || $user->branch_id !== null);
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
 
     public static function canEdit(Model $record): bool
     {
@@ -143,7 +156,17 @@ class CashSessionResource extends Resource
             ->filters([
                 SelectFilter::make('user_id')
                     ->label('Empleado / Cajero')
-                    ->relationship('user', 'name')
+                    ->relationship(
+                        name: 'user',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: function (Builder $query): Builder {
+                            $user = auth()->user();
+
+                            return ($user && ! $user->hasGlobalBranchAccess())
+                                ? $query->where('branch_id', $user->branch_id)
+                                : $query;
+                        }
+                    )
                     ->searchable()
                     ->preload(),
                 SelectFilter::make('status')
@@ -284,13 +307,33 @@ class CashSessionResource extends Resource
                     ->icon(Heroicon::OutlinedPrinter)
                     ->color('primary')
                     ->url(fn (CashSession $record): string => route('pos.cash-sessions.corte-z', $record), shouldOpenInNewTab: true)
-                    ->visible(fn (CashSession $record): bool => $record->status === 'cerrada'),
+                    ->visible(function (CashSession $record): bool {
+                        $user = auth()->user();
+
+                        return $record->status === 'cerrada'
+                            && $user !== null
+                            && (
+                                $user->hasGlobalBranchAccess()
+                                || ($user->hasRole('encargado_sucursal') && (int) $user->branch_id === (int) $record->branch_id)
+                                || ((int) $user->id === (int) $record->user_id && (int) $user->branch_id === (int) $record->branch_id)
+                            );
+                    }),
                 Action::make('exportar_excel')
                     ->label('Excel')
                     ->icon(Heroicon::OutlinedArrowDownTray)
                     ->color('success')
                     ->url(fn (CashSession $record): string => route('pos.cash-sessions.excel', $record), shouldOpenInNewTab: true)
-                    ->visible(fn (CashSession $record): bool => $record->status === 'cerrada'),
+                    ->visible(function (CashSession $record): bool {
+                        $user = auth()->user();
+
+                        return $record->status === 'cerrada'
+                            && $user !== null
+                            && (
+                                $user->hasGlobalBranchAccess()
+                                || ($user->hasRole('encargado_sucursal') && (int) $user->branch_id === (int) $record->branch_id)
+                                || ((int) $user->id === (int) $record->user_id && (int) $user->branch_id === (int) $record->branch_id)
+                            );
+                    }),
             ]);
     }
 

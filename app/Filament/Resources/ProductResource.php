@@ -62,6 +62,16 @@ class ProductResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    public static function canViewAny(): bool
+    {
+        return auth()->user()?->canManageCatalog() ?? false;
+    }
+
+    public static function getViewAnyAuthorizationResponse(): Response
+    {
+        return static::canViewAny() ? Response::allow() : Response::deny();
+    }
+
     public static function canCreate(): bool
     {
         return auth()->user()?->canManageCatalog() ?? false;
@@ -74,7 +84,18 @@ class ProductResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->canManageCatalog() ?? false;
+        $user = auth()->user();
+        if (! $user || ! $user->canManageCatalog()) {
+            return false;
+        }
+
+        if ($user->hasGlobalBranchAccess()) {
+            return true;
+        }
+
+        return $user->branch_id !== null
+            && $record instanceof Product
+            && $record->belongsToBranch((int) $user->branch_id);
     }
 
     public static function getEditAuthorizationResponse(Model $record): Response
@@ -487,12 +508,12 @@ class ProductResource extends Resource
                             ->label('Sucursal donde ingresa')
                             ->options(fn (): array => static::branchOptionsForUser())
                             ->default(fn (): ?int => auth()->user()?->hasGlobalBranchAccess()
-                                ? Branch::query()->where('is_active', true)->orderBy('id')->value('id')
+                                ? null
                                 : auth()->user()?->branch_id)
                             ->disabled(fn (): bool => ! (auth()->user()?->hasGlobalBranchAccess() ?? false))
                             ->dehydrated()
                             ->required()
-                            ->placeholder('Selecciona la sucursal'),
+                            ->placeholder('Elige la sucursal (Sumpango o Guatemala)'),
                         TextInput::make('initial_boxes')
                             ->label('Cajas')
                             ->numeric()
@@ -798,8 +819,9 @@ class ProductResource extends Resource
                             ->label('Sucursal')
                             ->options(fn (): array => static::branchOptionsForUser())
                             ->default(fn (): ?int => auth()->user()?->hasGlobalBranchAccess()
-                                ? Branch::query()->where('is_active', true)->orderBy('id')->value('id')
+                                ? null
                                 : auth()->user()?->branch_id)
+                            ->placeholder('Elige la sucursal (Sumpango o Guatemala)')
                             ->disabled(fn (): bool => ! (auth()->user()?->hasGlobalBranchAccess() ?? false))
                             ->dehydrated()
                             ->required(),
@@ -843,9 +865,14 @@ class ProductResource extends Resource
                     ])
                     ->action(function (Product $record, array $data): void {
                         try {
+                            $user = auth()->user();
+                            $targetBranchId = ($user && ! $user->hasGlobalBranchAccess())
+                                ? (int) $user->branch_id
+                                : (int) ($data['branch_id'] ?? 0);
+
                             $batch = app(InventoryService::class)->registerStockByPacks([
                                 'product_id' => $record->id,
-                                'branch_id' => (int) $data['branch_id'],
+                                'branch_id' => $targetBranchId,
                                 'boxes' => (int) ($data['boxes'] ?? 0),
                                 'blisters' => (int) ($data['blisters'] ?? 0),
                                 'units' => (int) ($data['units'] ?? 0),
@@ -968,7 +995,12 @@ class ProductResource extends Resource
                             ->live(onBlur: true)
                             ->helperText(function (Get $get, Product $record): string {
                                 $batchId = (int) $get('batch_id');
-                                $previous = $batchId > 0 ? (int) (InventoryBatch::whereKey($batchId)->value('quantity') ?? 0) : 0;
+                                $user = auth()->user();
+                                $previous = $batchId > 0
+                                    ? (int) (InventoryBatch::whereKey($batchId)
+                                        ->when($user && ! $user->hasGlobalBranchAccess(), fn (Builder $q) => $q->where('branch_id', $user->branch_id))
+                                        ->value('quantity') ?? 0)
+                                    : 0;
                                 $perBox = (int) $record->units_per_box;
                                 $perBlister = Product::usesBlisters($record->pharmaceutical_form) ? (int) $record->units_per_blister : 0;
                                 $boxes = $perBox > 1 ? max(0, (int) $get('boxes')) : 0;

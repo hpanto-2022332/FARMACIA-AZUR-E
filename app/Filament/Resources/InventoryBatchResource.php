@@ -73,7 +73,12 @@ class InventoryBatchResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return static::canViewAny();
+        $user = auth()->user();
+
+        return $user !== null
+            && static::canViewAny()
+            && $record instanceof InventoryBatch
+            && $user->canAccessBranch((int) $record->branch_id);
     }
 
     public static function getEditAuthorizationResponse(Model $record): Response
@@ -141,9 +146,16 @@ class InventoryBatchResource extends Resource
                             return;
                         }
 
+                        $user = auth()->user();
+                        $isGlobal = $user?->hasGlobalBranchAccess() ?? false;
+
                         $presentation = ProductPresentation::query()
                             ->where('is_active', true)
                             ->where('barcode', $code)
+                            ->when(! $isGlobal && $user?->branch_id, fn (Builder $q) => $q->whereHas(
+                                'product',
+                                fn (Builder $pq) => $pq->forBranch((int) $user->branch_id)
+                            ))
                             ->first();
 
                         if ($presentation) {
@@ -160,8 +172,10 @@ class InventoryBatchResource extends Resource
                         }
 
                         $product = Product::query()
-                            ->where('barcode', $code)
-                            ->orWhere('sku', $code)
+                            ->where(function (Builder $q) use ($code): void {
+                                $q->where('barcode', $code)->orWhere('sku', $code);
+                            })
+                            ->when(! $isGlobal && $user?->branch_id, fn (Builder $q) => $q->forBranch((int) $user->branch_id))
                             ->first();
 
                         if ($product) {
@@ -186,13 +200,20 @@ class InventoryBatchResource extends Resource
                 Select::make('branch_id')
                     ->label('Sucursal')
                     ->relationship('branch', 'name')
-                    ->default($user?->branch_id)
+                    ->default($hasGlobalAccess ? null : $user?->branch_id)
+                    ->placeholder('Elige la sucursal')
                     ->disabled(! $hasGlobalAccess)
                     ->dehydrated()
                     ->required(),
                 Select::make('product_id')
                     ->label('Medicamento / Producto')
-                    ->relationship('product', 'name')
+                    ->relationship(
+                        name: 'product',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query): Builder => (! $hasGlobalAccess && $user?->branch_id)
+                            ? $query->forBranch((int) $user->branch_id)
+                            : $query
+                    )
                     ->searchable()
                     ->preload()
                     ->live()
@@ -385,6 +406,7 @@ class InventoryBatchResource extends Resource
                             ->required()
                             ->rows(2),
                     ])
+                    ->visible(fn (InventoryBatch $record): bool => auth()->user()?->canAccessBranch((int) $record->branch_id) ?? false)
                     ->action(function (InventoryBatch $record, array $data): void {
                         try {
                             app(InventoryService::class)->adjustBatchStock(
@@ -410,6 +432,15 @@ class InventoryBatchResource extends Resource
                 EditAction::make()
                     ->label('Editar')
                     ->using(function (InventoryBatch $record, array $data): InventoryBatch {
+                        $user = auth()->user();
+                        if (! $user || ! $user->canAccessBranch((int) $record->branch_id)) {
+                            abort(403, 'No tienes permiso para editar lotes de otra sucursal.');
+                        }
+
+                        if (! $user->hasGlobalBranchAccess()) {
+                            $data['branch_id'] = (int) $record->branch_id;
+                        }
+
                         $newQty = (int) ($data['quantity'] ?? $record->quantity);
                         $reason = trim((string) ($data['adjustment_reason'] ?? '')) ?: 'Corrección manual desde Lotes y Vencimientos';
                         unset($data['quantity'], $data['adjustment_reason']);

@@ -12,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -21,6 +22,7 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -93,16 +95,29 @@ class UserResource extends Resource
                     ->required()
                     ->unique(ignoreRecord: true)
                     ->maxLength(255),
-                Select::make('branch_id')
-                    ->label('Sucursal asignada')
-                    ->relationship('branch', 'name')
-                    ->placeholder('Ambas sucursales (Super Admin / Supervisora)')
-                    ->nullable(),
                 Select::make('roles')
                     ->label('Rol')
                     ->relationship('roles', 'name')
                     ->preload()
+                    ->live()
                     ->required(),
+                Select::make('branch_id')
+                    ->label('Sucursal asignada')
+                    ->relationship('branch', 'name')
+                    ->placeholder('Ambas sucursales (solo Super Admin / Supervisora)')
+                    ->required(function (Get $get): bool {
+                        $roleIds = array_filter((array) $get('roles'));
+                        if (empty($roleIds)) {
+                            return false;
+                        }
+
+                        return ! Role::query()
+                            ->whereIn('id', $roleIds)
+                            ->whereIn('name', ['super_admin', 'supervisora'])
+                            ->exists();
+                    })
+                    ->helperText('Obligatoria para empleadas y roles de sucursal; déjala vacía solo para Super Admin o Supervisora.')
+                    ->nullable(),
                 TextInput::make('password')
                     ->label('Contraseña')
                     ->password()

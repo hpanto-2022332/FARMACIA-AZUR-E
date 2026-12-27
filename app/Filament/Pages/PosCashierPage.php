@@ -95,6 +95,13 @@ class PosCashierPage extends Page
 
     public ?int $lastClosedSessionId = null;
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->hasGlobalBranchAccess() || $user->branch_id !== null);
+    }
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -128,12 +135,18 @@ class PosCashierPage extends Page
         }
 
         if (! $user->hasGlobalBranchAccess()) {
-            $this->branchId = $user->branch_id ? (int) $user->branch_id : null;
+            if (! $user->branch_id) {
+                abort(403, 'Tu usuario no tiene sucursal asignada.');
+            }
+
+            $this->branchId = (int) $user->branch_id;
 
             return $this->branchId;
         }
 
-        return $this->branchId ? (int) $this->branchId : null;
+        return ($this->branchId && $user->canAccessBranch((int) $this->branchId))
+            ? (int) $this->branchId
+            : null;
     }
 
     public function updatedBranchId(): void
@@ -205,16 +218,13 @@ class PosCashierPage extends Page
             ->when(
                 ! $this->showOutOfStock,
                 fn ($q) => $q->whereHas('inventoryBatches', fn ($ib) => $ib
-                    ->where('branch_id', $this->branchId)
+                    ->where('branch_id', $branchId)
                     ->where('quantity', '>', 0)
                     ->where('expiration_date', '>=', $today)),
-                fn ($q) => $q->where(function ($sub): void {
-                    $sub->whereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $this->branchId))
-                        ->orWhereHas('inventoryBatches', fn ($ib) => $ib->where('branch_id', $this->branchId));
-                }),
+                fn ($q) => $q->forBranch($branchId),
             )
-            ->when($term !== '', function ($query) use ($term): void {
-                $query->where(function ($sub) use ($term): void {
+            ->when($term !== '', function ($query) use ($term, $branchId): void {
+                $query->where(function ($sub) use ($term, $branchId): void {
                     $sub->where('name', 'like', "%{$term}%")
                         ->orWhere('active_ingredient', 'like', "%{$term}%")
                         ->orWhere('therapeutic_use', 'like', "%{$term}%")
@@ -222,21 +232,21 @@ class PosCashierPage extends Page
                         ->orWhere('barcode', 'like', "%{$term}%")
                         ->orWhere('shelf_location', 'like', "%{$term}%")
                         ->orWhereHas('presentations', fn ($pq) => $pq->where('barcode', 'like', "%{$term}%"))
-                        ->orWhereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $this->branchId)->where('shelf_location', 'like', "%{$term}%"));
+                        ->orWhereHas('branchProducts', fn ($bp) => $bp->where('branch_id', $branchId)->where('shelf_location', 'like', "%{$term}%"));
                 });
             })
             ->with([
                 'presentations' => fn ($q) => $q->where('is_active', true)->orderBy('units_per_pack'),
-                'branchProducts' => fn ($q) => $q->where('branch_id', $this->branchId),
+                'branchProducts' => fn ($q) => $q->where('branch_id', $branchId),
             ])
             ->withSum(['inventoryBatches as available_stock_sum' => fn ($q) => $q
-                ->where('branch_id', $this->branchId)
+                ->where('branch_id', $branchId)
                 ->where('expiration_date', '>=', $today),
             ], 'quantity')
             ->orderBy('name')
             ->limit(24)
             ->get()
-            ->map(function (Product $product): array {
+            ->map(function (Product $product) use ($branchId): array {
                 $stockBase = (int) ($product->available_stock_sum ?? 0);
 
                 return [
@@ -247,7 +257,7 @@ class PosCashierPage extends Page
                     'pharmaceutical_form' => $product->pharmaceutical_form,
                     'therapeutic_use' => $product->therapeutic_use,
                     'dosage_instructions' => $product->dosage_instructions,
-                    'shelf_location' => $product->shelfLocationForBranch($this->branchId),
+                    'shelf_location' => $product->shelfLocationForBranch($branchId),
                     'image_url' => $product->image_path ? '/storage/' . ltrim($product->image_path, '/') : null,
                     'requires_prescription' => (bool) $product->requires_prescription,
                     'stock_base' => $stockBase,
@@ -389,6 +399,10 @@ class PosCashierPage extends Page
                 $productBatches = $batchesByProduct->get($product->id, collect());
                 $stockBase = (int) $productBatches->sum('quantity');
 
+                if ($stockBase <= 0 && ! (auth()->user()?->hasGlobalBranchAccess() ?? false)) {
+                    continue;
+                }
+
                 $presentations = $product->presentations
                     ->where('is_active', true)
                     ->when($requiredPack !== null, fn ($col) => $col->where('pack_type', $requiredPack))
@@ -525,10 +539,15 @@ class PosCashierPage extends Page
             return;
         }
 
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
+            return;
+        }
+
         $presentation = ProductPresentation::query()
             ->where('is_active', true)
             ->where('barcode', $code)
-            ->whereHas('product', fn ($q) => $q->where('is_active', true))
+            ->whereHas('product', fn ($q) => $q->where('is_active', true)->forBranch($branchId))
             ->first();
 
         if ($presentation) {
@@ -539,6 +558,7 @@ class PosCashierPage extends Page
 
         $product = Product::query()
             ->where('is_active', true)
+            ->forBranch($branchId)
             ->where(function ($q) use ($code): void {
                 $q->where('barcode', $code)->orWhere('sku', $code);
             })
@@ -710,9 +730,14 @@ class PosCashierPage extends Page
             return;
         }
 
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
+            return;
+        }
+
         $line = $this->cart[$lineKey];
         $product = Product::find($line['product_id']);
-        $availableBase = $product ? $product->stockInBranch($this->branchId) : 0;
+        $availableBase = $product ? $product->stockInBranch($branchId) : 0;
 
         $otherLinesBase = $this->getBaseUnitsInCartForProduct($line['product_id'], $lineKey);
         $maxPacksAllowed = intdiv(max(0, $availableBase - $otherLinesBase), $line['units_per_pack']);
@@ -720,7 +745,7 @@ class PosCashierPage extends Page
         if (! empty($line['inventory_batch_id'])) {
             $batchQty = (int) (InventoryBatch::query()
                 ->whereKey((int) $line['inventory_batch_id'])
-                ->where('branch_id', $this->branchId)
+                ->where('branch_id', $branchId)
                 ->value('quantity') ?? 0);
             $otherInBatch = $this->getBaseUnitsInCartForBatch((int) $line['inventory_batch_id'], $lineKey);
             $maxByBatch = intdiv(max(0, $batchQty - $otherInBatch), $line['units_per_pack']);

@@ -5,7 +5,7 @@ namespace App\Filament\Resources\CashSessionResource\Pages;
 use App\Filament\Resources\CashSessionResource;
 use App\Models\Branch;
 use App\Models\CashSession;
-use App\Services\SaleService;
+use App\Services\CashSessionService;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -20,12 +20,19 @@ class ManageCashSessions extends ManageRecords
         return [
             CreateAction::make()
                 ->label('Abrir turno de caja')
-                ->using(fn (array $data) => app(SaleService::class)->openCashSession(
-                    branchId: (int) $data['branch_id'],
-                    userId: (int) auth()->id(),
-                    openingAmount: (float) $data['opening_amount'],
-                    notes: $data['notes'] ?? null,
-                )),
+                ->using(function (array $data) {
+                    $user = auth()->user();
+                    $branchId = ($user && $user->hasGlobalBranchAccess())
+                        ? (int) ($data['branch_id'] ?? 0)
+                        : (int) ($user?->branch_id ?? 0);
+
+                    return app(CashSessionService::class)->openSession(
+                        branchId: $branchId,
+                        userId: (int) auth()->id(),
+                        openingAmount: (float) $data['opening_amount'],
+                        notes: $data['notes'] ?? null,
+                    );
+                }),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -400,6 +401,26 @@ class Product extends Model
         return [
             ['name' => 'Unidad', 'units_per_pack' => 1, 'price' => $unitPrice, 'is_default_pos' => true, 'sell_online' => true, 'is_active' => true],
         ];
+    }
+
+    /**
+     * Limita la consulta a productos asociados o con lotes registrados en una sucursal específica.
+     */
+    public function scopeForBranch(Builder $query, int $branchId): Builder
+    {
+        return $query->where(function (Builder $sub) use ($branchId): void {
+            $sub->whereHas('branchProducts', fn (Builder $bp) => $bp->where('branch_id', $branchId))
+                ->orWhereHas('inventoryBatches', fn (Builder $ib) => $ib->where('branch_id', $branchId));
+        });
+    }
+
+    /**
+     * Indica si este producto pertenece o tiene lotes registrados en la sucursal dada.
+     */
+    public function belongsToBranch(int $branchId): bool
+    {
+        return $this->branchProducts()->where('branch_id', $branchId)->exists()
+            || $this->inventoryBatches()->where('branch_id', $branchId)->exists();
     }
 
     /**

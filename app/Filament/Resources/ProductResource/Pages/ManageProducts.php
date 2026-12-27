@@ -24,6 +24,16 @@ class ManageProducts extends ManageRecords
                 ->label('Nuevo medicamento')
                 ->after(function (Product $record, array $data): void {
                     $user = auth()->user();
+                    if ($user && ! $user->hasGlobalBranchAccess() && ! $user->branch_id) {
+                        Notification::make()
+                            ->title('Tu usuario no tiene sucursal asignada')
+                            ->body('Solicita al Super Administrador que te asigne una sucursal antes de ingresar existencias.')
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
                     $branchId = ($user && ! $user->hasGlobalBranchAccess())
                         ? (int) $user->branch_id
                         : (int) ($data['initial_branch_id'] ?? 0);
