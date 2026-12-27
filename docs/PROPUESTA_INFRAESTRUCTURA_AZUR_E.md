@@ -56,7 +56,7 @@ Además de cubrir al 100% los requerimientos solicitados por gerencia y empleada
 
 | Servicio | Proveedor | Función en el Sistema | Costo Estimado |
 | :--- | :--- | :--- | :--- |
-| **Servidor Web + MySQL + Volumen** | **Railway** (Plan Hobby, US East) | Aloja la aplicación (Docker PHP 8.3 / Laravel 13), MySQL 24/7, SSL HTTPS automático y **Volume en `/var/www/html/storage/app`** para fotos de medicamentos y respaldos. | **$5 – $10 USD / mes** *(~Q40 – Q80 / mes; incluye \$5 de uso en Hobby)* |
+| **Servidor Web + MySQL + Volumen** | **Railway** (Plan Hobby, US East) | Aloja la aplicación (Docker PHP 8.3 / Laravel 13), MySQL 24/7, SSL HTTPS automático y **Volume en `/var/www/html/storage/app`** para fotos de medicamentos y respaldos. | **$10 – $12 USD / mes** *(~Q80 – Q95 / mes; operación 24/7 los 30–31 días, incluye \$5 base en Hobby)* |
 | **Monitoreo de Disponibilidad** | **UptimeRobot** (+ `/up` integrado) | Supervisión automática 24/7 cada 5 minutos con alerta inmediata ante caídas (ruta `/up` excluida de redirección HTTPS). | **Q0 / mes** *(Plan gratuito)* |
 
 ---
