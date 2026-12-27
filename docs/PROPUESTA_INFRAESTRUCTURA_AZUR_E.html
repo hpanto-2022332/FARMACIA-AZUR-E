@@ -232,13 +232,13 @@
 <h2 class="section-title">1. Alcance Entregado — Etapa 1 (100% Operativo)</h2>
 <ul class="scope-list">
     <li>
-        <strong>Inventario Multi-Sucursal Aislado, Empaque Parametrizable y Fotos:</strong>
-        Ingreso manual ágil por <strong>cajas, blísters o unidades</strong> según la forma farmacéutica (oculta blísters en sueros/jarabes/cremas para evitar errores), alertas parametrizables de stock bajo, <strong>foto del medicamento</strong> en catálogo y Caja (POS), ubicación en estantería, uso terapéutico, dosis recomendada, catálogo desplegable de <strong>Casas Farmacéuticas</strong> y respaldo histórico JSON.
+        <strong>Inventario Multi-Sucursal Aislado, Empaque, Edición de Existencias y Fotos:</strong>
+        Ingreso manual por <strong>cajas, blísters o unidades</strong> (oculta blísters en sueros/jarabes/cremas), <strong>corrección directa de existencias</strong> con ajuste automático en Kardex, alertas parametrizables, <strong>foto del medicamento</strong>, ubicación en estantería, uso/dosis, catálogo desplegable y <strong>creación/edición en línea de Categorías y Casas Farmacéuticas</strong> desde Productos.
         <span class="tag-active">Entregado</span>
     </li>
     <li>
-        <strong>Punto de Venta (POS), Descuentos Autorizados e Historial por Empleada:</strong>
-        Aislamiento estricto por sede validado en servidor, lector USB, <strong>atajos rápidos (<code>F2</code>/<code>F4</code>/<code>F9</code>)</strong>, descuentos con reglas visibles, pagos mixtos, FEFO anti-deadlock y <strong>arqueo ciego</strong>. Historial por empleada y hora exacta centralizado en <strong>Registro Interno de Ventas</strong> y Turnos, exclusivo del <strong>Super Administrador</strong>.
+        <strong>Punto de Venta (POS), Ofertas por Combo/Sabor/Lote e Historial:</strong>
+        Aislamiento por sede en servidor, lector USB, <strong>atajos rápidos (<code>F2</code>/<code>F4</code>/<code>F9</code>)</strong>, <strong>ofertas/combos por cantidad y precio fijo</strong> (ej. <em>3 blísters x Q10</em>), selector en Caja de <strong>sabor/producto</strong> y <strong>lote específico</strong> con descuento exacto del lote, pagos mixtos, FEFO anti-deadlock y <strong>arqueo ciego</strong>. Historial por empleada en <strong>Registro Interno de Ventas</strong> y Turnos, exclusivo del <strong>Super Admin</strong>.
         <span class="tag-active">Entregado</span>
     </li>
     <li>
@@ -300,7 +300,7 @@
     </div>
     <div class="extra-card">
         <strong class="card-title">Pruebas Automatizadas + CI (GitHub Actions) <span class="tag-extra">Extra</span></strong>
-        10 pruebas (25 assertions) sobre MySQL real blindadas para no tocar nunca producción ni BD local (<code>.github/workflows/ci.yml</code>).
+        14 pruebas (57 assertions) sobre MySQL real blindadas para no tocar producción ni BD local (<code>.github/workflows/ci.yml</code>), incluyendo combos, lotes y ajustes.
     </div>
 </div>
 </div>

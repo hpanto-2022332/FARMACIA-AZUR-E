@@ -16,10 +16,11 @@
 * **Inventario Independiente por Sucursal, Empaque Parametrizable y Fotos:**
   * Ingreso manual ágil por **cajas, blísters o unidades**, con cálculo automático según la forma farmacéutica (oculta blísters en sueros/jarabes/cremas para evitar errores de captura).
   * **Alertas de stock bajo parametrizables** por caja, blíster o unidad, **foto del medicamento** visible en inventario y en Caja (POS), **ubicación física en estantería**, uso terapéutico (*¿Para qué sirve?*), dosis recomendada y SKU/slug autogenerados.
-  * Catálogo desplegable de **Casas Farmacéuticas** (muestra el listado de productos asociados con un clic), respaldo histórico JSON y depuración segura por sucursal (con respaldo automático y opción de reinicio de pruebas).
-* **Punto de Venta (POS), Descuentos Autorizados e Historial por Empleada:**
+  * **Corrección directa de existencias** desde **"Editar existencias"** en Productos (en cajas/blísters/unidades) o al editar un lote, dejando ajuste automático en **Kardex**.
+  * Catálogo desplegable de **Casas Farmacéuticas** (listado con un clic), **creación y edición en línea de Categorías y Casas Farmacéuticas** dentro del formulario de Productos (sin salir de la vista), respaldo histórico JSON y depuración segura por sucursal.
+* **Punto de Venta (POS), Ofertas/Combos Parametrizables e Historial por Empleada:**
   * Aislamiento estricto por sucursal validado en servidor: la caja de Sumpango muestra únicamente stock de Sumpango y la de Guatemala únicamente stock de Guatemala.
-  * Lector USB de código de barras, **atajos de teclado rápidos (`F2` buscador, `F4` cobrar, `F9` confirmar)**, búsqueda por nombre/uso/ubicación, **descuentos autorizados con reglas visibles**, pagos mixtos, descuento automático **FEFO anti-deadlock** y **arqueo ciego de caja**.
+  * Lector USB de código de barras, **atajos de teclado rápidos (`F2` buscador, `F4` cobrar, `F9` confirmar)**, búsqueda por nombre/uso/ubicación, **descuentos y ofertas/combos por cantidad y precio fijo** (ej. *3 blísters x Q10*, *2 sueros x Q25*), selector en Caja para elegir **sabor/producto** y **lote específico** (descuento exacto de ese lote), pagos mixtos, FEFO anti-deadlock y **arqueo ciego de caja**.
   * **Historial detallado por empleada y por turno** dentro de **Registro Interno de Ventas** (filtro + resumen por empleada con productos y hora exacta) y **Turnos / Arqueo de Caja**, reservado exclusivamente al **Super Administrador**.
 * **Cierres Mensuales por Sede y Exportaciones Excel (`.xlsx`) con Logotipo:**
   * **Corte Z** por turno (ticket térmico 80 mm + Excel) y **Cierre Mensual separado por sede** con tabla de ventas independiente, **Top 5 más vendidos del mes**, protección única contra cierres duplicados y **bloqueo de anulación en meses cerrados**.
@@ -46,7 +47,7 @@ Además de cubrir al 100% los requerimientos solicitados por gerencia y empleada
 * **Panel "Parametrización y Guías"** editable sin tocar código + formulario dinámico anti-errores en Productos.
 * **Auditoría técnica de seguridad e integridad transaccional:** validación de sede en servidor, autorización *fail-closed*, bloqueo obligatorio de turno abierto en POS (`lockForUpdate`), FEFO anti-deadlock, folios de venta resistentes a colisiones, bloqueo de meses cerrados y resguardo fiscal FEL CF (`> Q2,500`).
 * **Eliminación de N+1 + CSS corporativo cacheable:** alertas de Dashboard sin consultas N+1, hoja `public/css/azur-brand.css` con caché HTTP, 6 índices compuestos MySQL, fin de polling cada 5s, debounce en Caja, compresión Gzip y caché de estáticos en Apache.
-* **Pruebas automatizadas + CI en GitHub Actions:** `10` pruebas (`25` assertions) sobre MySQL real blindadas para no afectar nunca producción ni BD local (`.github/workflows/ci.yml`).
+* **Pruebas automatizadas + CI en GitHub Actions:** `14` pruebas (`57` assertions) sobre MySQL real blindadas para no afectar nunca producción ni BD local (`.github/workflows/ci.yml`), cubriendo combos/sabores, ofertas por lote específico y corrección directa de existencias.
 * **Seguridad reforzada:** HTTPS forzado, HSTS, CSP compatible, cookies seguras, provisión de credenciales por variables de entorno en Railway y control estricto de permisos por rol.
 * **Diseño oficial AZUR-E (Brand Book):** Glassmorphism + Neumorphism suave y efecto espejo limitado al portal de Inicio y Dashboard.
 
