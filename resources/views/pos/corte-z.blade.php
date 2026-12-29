@@ -209,6 +209,13 @@
                         <td>
                             <span class="bold">{{ $mov->type === 'ingreso' ? '+' : '-' }}</span>
                             {{ $mov->reason }}
+                            <div style="font-size: 9px; color: #475569;">
+                                Por: {{ $mov->user?->name ?? 'Sistema' }}
+                                ({{ '@' . ($mov->user?->username ?? '-') }})
+                                @if ($mov->created_at)
+                                    · {{ $mov->created_at->format('d/m H:i') }}
+                                @endif
+                            </div>
                         </td>
                         <td class="right">Q{{ number_format((float) $mov->amount, 2) }}</td>
                     </tr>

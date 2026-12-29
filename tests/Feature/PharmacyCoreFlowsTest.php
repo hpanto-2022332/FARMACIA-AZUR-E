@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contracts\FelProviderInterface;
+use App\Filament\Resources\CashSessionResource;
 use App\Filament\Resources\InventoryBatchResource;
 use App\Filament\Resources\ProductResource;
 use App\Filament\Resources\UserResource;
@@ -945,5 +946,62 @@ class PharmacyCoreFlowsTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame($this->sumpango->id, BranchContext::activeBranchId($this->empleadaSum));
+    }
+
+    public function test_cash_sessions_isolate_coworkers_and_track_withdrawal_user_details(): void
+    {
+        $empleada2Sum = User::create([
+            'name' => 'Empleada 2 SUM',
+            'username' => 'empleada2_sum',
+            'email' => 'emp2_sum@test.local',
+            'password' => 'Secret123!',
+            'branch_id' => $this->sumpango->id,
+            'is_active' => true,
+        ]);
+        $empleada2Sum->syncRoles(['empleada']);
+
+        $cashService = app(CashSessionService::class);
+        $session1 = $cashService->openSession($this->sumpango->id, $this->empleadaSum->id, 200.00);
+        $session2 = $cashService->openSession($this->sumpango->id, $empleada2Sum->id, 150.00);
+
+        // Retiro propio y retiro por Super Admin en el turno de empleadaSum.
+        $cashService->recordMovement($session1, $this->empleadaSum->id, 'retiro', 25.00, 'Compra de bolsas');
+        $cashService->recordMovement($session1, $this->superAdmin->id, 'retiro', 50.00, 'Pago mensajería');
+
+        // 1. Cada empleada solo ve SU propio turno (no el de su compañera de la misma sede).
+        $this->actingAs($this->empleadaSum);
+        $this->assertSame([$session1->id], CashSessionResource::getEloquentQuery()->pluck('id')->all());
+
+        $this->actingAs($empleada2Sum);
+        $this->assertSame([$session2->id], CashSessionResource::getEloquentQuery()->pluck('id')->all());
+
+        // Super Admin ve ambos turnos.
+        $this->actingAs($this->superAdmin);
+        $adminIds = CashSessionResource::getEloquentQuery()->pluck('id')->all();
+        $this->assertContains($session1->id, $adminIds);
+        $this->assertContains($session2->id, $adminIds);
+
+        // 2. Empleada 2 NO puede registrar retiros en el turno de empleada 1.
+        try {
+            $cashService->recordMovement($session1, $empleada2Sum->id, 'retiro', 10.00, 'Intento ajeno');
+            $this->fail('Debió bloquear el retiro en turno de otra empleada.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('otra empleada', mb_strtolower($e->getMessage()));
+        }
+
+        // 3. El resumen y el Corte Z incluyen nombre y @usuario de quien hizo cada retiro.
+        $summary = $cashService->buildSessionSummary($session1);
+        $this->assertEqualsWithDelta(75.00, (float) $summary['retiros_total'], 0.01);
+        $authorUsernames = $summary['movements']->map(fn ($m) => $m->user?->username)->all();
+        $this->assertContains($this->empleadaSum->username, $authorUsernames);
+        $this->assertContains($this->superAdmin->username, $authorUsernames);
+
+        $this->actingAs($this->empleadaSum)
+            ->get(route('pos.cash-sessions.corte-z', $session1))
+            ->assertOk()
+            ->assertSee($this->empleadaSum->name)
+            ->assertSee('@' . $this->empleadaSum->username)
+            ->assertSee($this->superAdmin->name)
+            ->assertSee('@' . $this->superAdmin->username);
     }
 }

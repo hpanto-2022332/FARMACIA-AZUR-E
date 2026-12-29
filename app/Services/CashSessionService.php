@@ -80,6 +80,15 @@ class CashSessionService
         return DB::transaction(function () use ($session, $userId, $type, $amount, $cleanReason): CashMovement {
             $lockedSession = CashSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
 
+            $actor = User::findOrFail($userId);
+            $canOperate = $actor->hasGlobalBranchAccess()
+                || ($actor->hasRole('encargado_sucursal') && (int) $actor->branch_id === (int) $lockedSession->branch_id)
+                || ((int) $lockedSession->user_id === $userId && $actor->canAccessBranch((int) $lockedSession->branch_id));
+
+            if (! $canOperate) {
+                throw new InvalidArgumentException('No tienes permiso para registrar movimientos en el turno de otra empleada.');
+            }
+
             if ($lockedSession->status !== 'abierta') {
                 throw new InvalidArgumentException('Solo se pueden registrar movimientos en un turno abierto.');
             }

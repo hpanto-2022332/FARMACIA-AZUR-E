@@ -65,13 +65,19 @@ class CashSessionResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['branch', 'user', 'movements'])
+            ->with(['branch', 'user', 'movements.user.roles'])
             ->latest('opened_at');
 
-        $scopedBranchId = BranchContext::activeBranchId();
+        $user = auth()->user();
+        $scopedBranchId = BranchContext::activeBranchId($user);
 
         if ($scopedBranchId !== null) {
             $query->where('branch_id', $scopedBranchId);
+        }
+
+        // Las empleadas solo ven SUS propios turnos (nunca los de sus compañeras).
+        if ($user && ! $user->hasGlobalBranchAccess() && ! $user->hasRole('encargado_sucursal')) {
+            $query->where('user_id', $user->id);
         }
 
         return $query;
@@ -151,6 +157,48 @@ class CashSessionResource extends Resource
                         return abs($diff) < 0.01 ? 'success' : ($diff > 0 ? 'info' : 'danger');
                     })
                     ->placeholder('-'),
+                TextColumn::make('movements_summary')
+                    ->label('Retiros / Ingresos')
+                    ->state(function (CashSession $record): string {
+                        $retiros = $record->movements->where('type', 'retiro');
+                        $ingresos = $record->movements->where('type', 'ingreso');
+                        $parts = [];
+
+                        if ($retiros->isNotEmpty()) {
+                            $parts[] = 'Retiros: Q' . number_format((float) $retiros->sum('amount'), 2) . " ({$retiros->count()})";
+                        }
+                        if ($ingresos->isNotEmpty()) {
+                            $parts[] = 'Ingresos: Q' . number_format((float) $ingresos->sum('amount'), 2) . " ({$ingresos->count()})";
+                        }
+
+                        return ! empty($parts) ? implode(' · ', $parts) : 'Sin movimientos';
+                    })
+                    ->description(function (CashSession $record): ?string {
+                        if ($record->movements->isEmpty()) {
+                            return null;
+                        }
+
+                        $authors = $record->movements
+                            ->map(fn ($m): ?string => $m->user?->name)
+                            ->filter()
+                            ->unique()
+                            ->values()
+                            ->all();
+
+                        return ! empty($authors) ? 'Por: ' . implode(', ', $authors) : null;
+                    })
+                    ->badge()
+                    ->color(fn (CashSession $record): string => $record->movements->where('type', 'retiro')->isNotEmpty()
+                        ? 'warning'
+                        : ($record->movements->isNotEmpty() ? 'info' : 'gray'))
+                    ->action(
+                        Action::make('ver_movimientos_badge')
+                            ->modalWidth('4xl')
+                            ->modalHeading(fn (CashSession $record): string => "Retiros e Ingresos — Turno #{$record->id}")
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Cerrar')
+                            ->modalContent(fn (CashSession $record) => static::renderMovementsModal($record))
+                    ),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
@@ -159,6 +207,11 @@ class CashSessionResource extends Resource
             ->filters([
                 SelectFilter::make('user_id')
                     ->label('Empleado / Cajero')
+                    ->visible(function (): bool {
+                        $user = auth()->user();
+
+                        return $user !== null && ($user->hasGlobalBranchAccess() || $user->hasRole('encargado_sucursal'));
+                    })
                     ->relationship(
                         name: 'user',
                         titleAttribute: 'name',
@@ -180,6 +233,24 @@ class CashSessionResource extends Resource
                     ]),
             ])
             ->recordActions([
+                Action::make('ver_movimientos')
+                    ->label('Retiros / Movimientos')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->color(fn (CashSession $record): string => $record->movements->where('type', 'retiro')->isNotEmpty() ? 'warning' : 'gray')
+                    ->modalWidth('4xl')
+                    ->modalHeading(fn (CashSession $record): string => "Retiros e Ingresos — Turno #{$record->id}")
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->visible(function (CashSession $record): bool {
+                        $user = auth()->user();
+
+                        return $user !== null && (
+                            $user->hasGlobalBranchAccess()
+                            || ($user->hasRole('encargado_sucursal') && (int) $user->branch_id === (int) $record->branch_id)
+                            || (int) $user->id === (int) $record->user_id
+                        );
+                    })
+                    ->modalContent(fn (CashSession $record) => static::renderMovementsModal($record)),
                 Action::make('ver_ventas_turno')
                     ->label('Ver ventas del turno')
                     ->icon(Heroicon::OutlinedListBullet)
@@ -338,6 +409,23 @@ class CashSessionResource extends Resource
                             );
                     }),
             ]);
+    }
+
+    protected static function renderMovementsModal(CashSession $record)
+    {
+        $record->loadMissing(['branch', 'user']);
+        $movements = $record->movements()
+            ->with(['user.roles'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('filament.cash-sessions.movements-modal', [
+            'session' => $record,
+            'movements' => $movements,
+            'ingresosTotal' => round((float) $movements->where('type', 'ingreso')->sum('amount'), 2),
+            'retirosTotal' => round((float) $movements->where('type', 'retiro')->sum('amount'), 2),
+        ]);
     }
 
     public static function getPages(): array

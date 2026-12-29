@@ -69,16 +69,17 @@ class AccountingExcelExportService
         // Hoja 1: Resumen Corte Z y Movimientos de Caja
         $s1 = $xlsx->addSheet("Corte Z Turno {$session->id}");
         $xlsx->setColumnWidths($s1, [
-            1 => 32,
-            2 => 20,
-            3 => 18,
-            4 => 42,
+            1 => 22,
+            2 => 18,
+            3 => 16,
+            4 => 34,
+            5 => 32,
         ]);
         $xlsx->applyBrandHeader(
             $s1,
             "CORTE Z DE CAJA — TURNO #{$session->id}",
             $subtitle,
-            4
+            5
         );
 
         $row = 6;
@@ -124,14 +125,14 @@ class AccountingExcelExportService
 
         // Movimientos menores del turno
         $row += 1;
-        $xlsx->mergeCells($s1, "A{$row}:D{$row}");
+        $xlsx->mergeCells($s1, "A{$row}:E{$row}");
         $xlsx->setCellString($s1, $row, 1, 'MOVIMIENTOS MENORES DE GAVETA (INGRESOS / RETIROS)', XlsxWorkbookBuilder::STYLE_SECTION_HEADER);
-        for ($c = 2; $c <= 4; $c++) {
+        for ($c = 2; $c <= 5; $c++) {
             $xlsx->setCellString($s1, $row, $c, '', XlsxWorkbookBuilder::STYLE_SECTION_HEADER);
         }
         $row++;
 
-        $movHeaders = ['Fecha / Hora', 'Tipo', 'Monto (Q)', 'Motivo / Responsable'];
+        $movHeaders = ['Fecha / Hora', 'Tipo', 'Monto (Q)', 'Motivo', 'Realizado por (Usuario)'];
         $xlsx->setRowHeight($s1, $row, 22);
         foreach ($movHeaders as $idx => $h) {
             $xlsx->setCellString($s1, $row, $idx + 1, $h, XlsxWorkbookBuilder::STYLE_TABLE_HEADER);
@@ -139,18 +140,22 @@ class AccountingExcelExportService
         $row++;
 
         if ($summary['movements']->isEmpty()) {
-            $xlsx->mergeCells($s1, "A{$row}:D{$row}");
+            $xlsx->mergeCells($s1, "A{$row}:E{$row}");
             $xlsx->setCellString($s1, $row, 1, 'Sin ingresos ni retiros menores registrados en este turno.', XlsxWorkbookBuilder::STYLE_META);
         } else {
             foreach ($summary['movements'] as $i => $mov) {
                 $zebra = ($i % 2 === 1);
                 $textStyle = $zebra ? XlsxWorkbookBuilder::STYLE_ZEBRA_TEXT : XlsxWorkbookBuilder::STYLE_NORMAL;
                 $currStyle = $zebra ? XlsxWorkbookBuilder::STYLE_ZEBRA_CURRENCY : XlsxWorkbookBuilder::STYLE_CURRENCY;
+                $authorLabel = $mov->user
+                    ? trim($mov->user->name . ' (@' . ($mov->user->username ?: '-') . ')')
+                    : 'Sistema';
 
                 $xlsx->setCellString($s1, $row, 1, $mov->created_at?->format('d/m/Y H:i') ?? '-', $textStyle);
                 $xlsx->setCellString($s1, $row, 2, strtoupper($mov->type), $textStyle);
                 $xlsx->setCellNumber($s1, $row, 3, (float) $mov->amount, $currStyle);
-                $xlsx->setCellString($s1, $row, 4, trim($mov->reason . ' (' . ($mov->user?->name ?? 'Cajero') . ')'), $textStyle);
+                $xlsx->setCellString($s1, $row, 4, (string) $mov->reason, $textStyle);
+                $xlsx->setCellString($s1, $row, 5, $authorLabel, $textStyle);
                 $row++;
             }
         }
@@ -468,9 +473,10 @@ class AccountingExcelExportService
             13 => 15, // Esperado
             14 => 15, // Contado
             15 => 15, // Diferencia
+            16 => 46, // Detalle retiros / responsables
         ]);
 
-        $xlsx->applyBrandHeader($s, "REPORTE DE CORTES Y ARQUEOS DE CAJA — {$monthLabel}", $subtitle, 15);
+        $xlsx->applyBrandHeader($s, "REPORTE DE CORTES Y ARQUEOS DE CAJA — {$monthLabel}", $subtitle, 16);
 
         $headers = [
             '#Turno',
@@ -488,6 +494,7 @@ class AccountingExcelExportService
             'Esperado (Q)',
             'Contado (Q)',
             'Diferencia (Q)',
+            'Detalle Retiros / Responsables',
         ];
 
         $hRow = 6;
@@ -531,6 +538,18 @@ class AccountingExcelExportService
                 $diff,
                 $diff < 0 ? XlsxWorkbookBuilder::STYLE_DANGER_CURRENCY : XlsxWorkbookBuilder::STYLE_SUCCESS_CURRENCY
             );
+
+            $retirosDetail = collect($sum['movements'] ?? [])
+                ->where('type', 'retiro')
+                ->map(function ($mov): string {
+                    $who = $mov->user
+                        ? ($mov->user->name . ' · @' . ($mov->user->username ?: '-'))
+                        : 'Sistema';
+
+                    return '-Q' . number_format((float) $mov->amount, 2) . " {$mov->reason} ({$who})";
+                })
+                ->implode(' | ');
+            $xlsx->setCellString($s, $r, 16, $retirosDetail !== '' ? $retirosDetail : 'Sin retiros', $textStyle);
 
             $totals['cash'] += (float) $sum['cash_net'];
             $totals['card'] += (float) $sum['card_sales'];
