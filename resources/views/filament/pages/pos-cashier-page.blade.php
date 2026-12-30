@@ -79,9 +79,33 @@
                         @endif
 
                         @if ($this->openSession)
+                            @php $sessionStats = $this->currentSessionStats; @endphp
                             <x-filament::badge color="success">
                                 Caja abierta (#{{ $this->openSession->id }} — Fondo Q{{ number_format((float) $this->openSession->opening_amount, 2) }})
                             </x-filament::badge>
+                            <div style="margin-top: 0.25rem; padding: 0.55rem 0.7rem; border-radius: 0.55rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.09); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 0.25rem;">
+                                <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;">
+                                    <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.85;">
+                                        Total vendido en tu turno
+                                    </span>
+                                    <span style="font-size: 1.05rem; font-weight: 800; color: #10B981;">
+                                        Q{{ number_format($sessionStats['total_sales'], 2) }}
+                                    </span>
+                                </div>
+                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; font-size: 0.7rem; opacity: 0.88;">
+                                    <span>{{ $sessionStats['orders_count'] }} venta(s)</span>
+                                    @if ($sessionStats['retiros_total'] > 0)
+                                        <span style="color: #F59E0B; font-weight: 700;">
+                                            · Retiros: -Q{{ number_format($sessionStats['retiros_total'], 2) }} ({{ $sessionStats['retiros_count'] }})
+                                        </span>
+                                    @endif
+                                    @if ($sessionStats['ingresos_total'] > 0)
+                                        <span style="color: #38BDF8; font-weight: 700;">
+                                            · Ingresos: +Q{{ number_format($sessionStats['ingresos_total'], 2) }} ({{ $sessionStats['ingresos_count'] }})
+                                        </span>
+                                    @endif
+                                </div>
+                            </div>
                         @else
                             <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                                 <input
@@ -124,12 +148,37 @@
                             <input
                                 type="text"
                                 wire:model="cashMovementReason"
+                                wire:keydown.enter="recordCashMovement"
                                 placeholder="Motivo (ej. Bolsas)"
                                 style="flex: 1; min-width: 120px; border-radius: 0.5rem; border: 1px solid #CBD5E1; padding: 0.4rem 0.5rem; font-size: 0.8rem; background: transparent;"
                             />
                             <x-filament::button wire:click="recordCashMovement" color="info" size="sm">
                                 Registrar
                             </x-filament::button>
+                        </div>
+
+                        @php $sessionMovs = $this->currentSessionStats['movements']; @endphp
+                        <div style="margin-top: 0.25rem; border-top: 1px dashed rgba(148, 163, 184, 0.35); padding-top: 0.45rem; font-size: 0.72rem; font-variant-numeric: tabular-nums;">
+                            @if ($sessionMovs->isEmpty())
+                                <span style="opacity: 0.7;">Sin retiros ni ingresos registrados en este turno.</span>
+                            @else
+                                <div style="font-weight: 700; margin-bottom: 0.25rem; opacity: 0.88;">
+                                    Movimientos registrados en este turno ({{ $sessionMovs->count() }}):
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 0.22rem; max-height: 110px; overflow-y: auto;">
+                                    @foreach ($sessionMovs as $mov)
+                                        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;">
+                                            <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                                <strong style="color: {{ $mov->type === 'ingreso' ? '#10B981' : '#F59E0B' }};">
+                                                    {{ $mov->type === 'ingreso' ? '+' : '-' }}Q{{ number_format((float) $mov->amount, 2) }}
+                                                </strong>
+                                                · {{ $mov->reason }}
+                                                <span style="opacity: 0.72;">({{ $mov->user?->name ?? 'Usuario' }} · {{ $mov->created_at?->format('H:i') }})</span>
+                                            </span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -597,6 +646,8 @@
 
                         @if ($paymentMode === 'efectivo')
                             <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                                <x-filament::button wire:click="setQuickCash(5)" size="xs" color="gray">Q5</x-filament::button>
+                                <x-filament::button wire:click="setQuickCash(10)" size="xs" color="gray">Q10</x-filament::button>
                                 <x-filament::button wire:click="setQuickCash(20)" size="xs" color="gray">Q20</x-filament::button>
                                 <x-filament::button wire:click="setQuickCash(50)" size="xs" color="gray">Q50</x-filament::button>
                                 <x-filament::button wire:click="setQuickCash(100)" size="xs" color="gray">Q100</x-filament::button>

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\Discount;
 use App\Models\InventoryBatch;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductPresentation;
 use App\Services\CashSessionService;
@@ -161,7 +162,7 @@ class PosCashierPage extends Page
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
         $this->lastClosedSessionId = null;
-        unset($this->catalogProducts, $this->availableDiscounts, $this->promotionalOffers, $this->activeOfferPicker, $this->openSession);
+        unset($this->catalogProducts, $this->availableDiscounts, $this->promotionalOffers, $this->activeOfferPicker, $this->openSession, $this->currentSessionStats);
     }
 
     #[Computed]
@@ -204,6 +205,53 @@ class PosCashierPage extends Page
             ->where('status', 'abierta')
             ->latest('opened_at')
             ->first();
+    }
+
+    /**
+     * Resumen en vivo del turno abierto: total vendido acumulado y lista de retiros/ingresos.
+     *
+     * @return array{orders_count: int, total_sales: float, retiros_total: float, retiros_count: int, ingresos_total: float, ingresos_count: int, movements: Collection}
+     */
+    #[Computed]
+    public function currentSessionStats(): array
+    {
+        $session = $this->openSession;
+
+        if (! $session) {
+            return [
+                'orders_count' => 0,
+                'total_sales' => 0.0,
+                'retiros_total' => 0.0,
+                'retiros_count' => 0,
+                'ingresos_total' => 0.0,
+                'ingresos_count' => 0,
+                'movements' => collect(),
+            ];
+        }
+
+        $salesRow = Order::query()
+            ->where('cash_session_id', $session->id)
+            ->where('order_status', 'completado')
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(total), 0) as total_sales')
+            ->first();
+
+        $movements = $session->movements()
+            ->with('user:id,name,username')
+            ->latest('id')
+            ->get();
+
+        $retiros = $movements->where('type', 'retiro');
+        $ingresos = $movements->where('type', 'ingreso');
+
+        return [
+            'orders_count' => (int) ($salesRow?->orders_count ?? 0),
+            'total_sales' => round((float) ($salesRow?->total_sales ?? 0.0), 2),
+            'retiros_total' => round((float) $retiros->sum('amount'), 2),
+            'retiros_count' => $retiros->count(),
+            'ingresos_total' => round((float) $ingresos->sum('amount'), 2),
+            'ingresos_count' => $ingresos->count(),
+            'movements' => $movements,
+        ];
     }
 
     #[Computed]
@@ -839,7 +887,7 @@ class PosCashierPage extends Page
             );
 
             $this->lastClosedSessionId = null;
-            unset($this->openSession);
+            unset($this->openSession, $this->currentSessionStats);
 
             Notification::make()
                 ->title('Turno de caja abierto correctamente')
@@ -865,19 +913,25 @@ class PosCashierPage extends Page
         }
 
         try {
-            app(CashSessionService::class)->recordMovement(
+            $cleanedAmount = str_replace([',', 'Q', 'q', ' '], ['.', '', '', ''], trim($this->cashMovementAmount));
+            $amount = $cleanedAmount !== '' ? (float) $cleanedAmount : 0.0;
+
+            $movement = app(CashSessionService::class)->recordMovement(
                 session: $session,
                 userId: (int) auth()->id(),
                 type: $this->cashMovementType,
-                amount: (float) ($this->cashMovementAmount !== '' ? $this->cashMovementAmount : 0),
+                amount: $amount,
                 reason: $this->cashMovementReason,
             );
 
+            $label = $movement->type === 'retiro' ? 'Retiro' : 'Ingreso';
             $this->cashMovementAmount = '';
             $this->cashMovementReason = '';
+            unset($this->openSession, $this->currentSessionStats);
 
             Notification::make()
-                ->title('Movimiento de caja registrado')
+                ->title("{$label} de Q" . number_format((float) $movement->amount, 2) . " registrado en el turno #{$session->id}")
+                ->body("Motivo: {$movement->reason}")
                 ->success()
                 ->send();
         } catch (Throwable $exception) {
@@ -905,7 +959,7 @@ class PosCashierPage extends Page
 
             $this->lastClosedSessionId = $closed->id;
             $this->countedCashAmount = '';
-            unset($this->openSession);
+            unset($this->openSession, $this->currentSessionStats);
 
             Notification::make()
                 ->title('Arqueo ciego completado (Diferencia: Q' . number_format((float) $closed->difference, 2) . ')')
@@ -957,7 +1011,7 @@ class PosCashierPage extends Page
             $this->customerName = 'Consumidor Final';
             $this->customerAddress = 'Ciudad';
             $this->paymentMode = 'efectivo';
-            unset($this->catalogProducts);
+            unset($this->catalogProducts, $this->currentSessionStats);
 
             $this->dispatch('pos-beep', type: 'success');
 

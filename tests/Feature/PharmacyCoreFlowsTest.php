@@ -1004,4 +1004,54 @@ class PharmacyCoreFlowsTest extends TestCase
             ->assertSee($this->superAdmin->name)
             ->assertSee('@' . $this->superAdmin->username);
     }
+
+    public function test_pos_live_session_stats_accumulate_sales_and_register_small_withdrawals(): void
+    {
+        [$prod1, $pres1] = $this->createProductWithPresentation('Suero Fresa POS', 15.00);
+        [$prod2, $pres2] = $this->createProductWithPresentation('Suero Uva POS', 25.00);
+
+        foreach ([$prod1, $prod2] as $prod) {
+            InventoryBatch::create([
+                'branch_id' => $this->sumpango->id,
+                'product_id' => $prod->id,
+                'batch_number' => 'L-POS-' . $prod->id,
+                'expiration_date' => now()->addMonths(6)->toDateString(),
+                'quantity' => 10,
+                'cost_price' => 5,
+            ]);
+        }
+
+        $cashService = app(CashSessionService::class);
+        $orderService = app(OrderService::class);
+        $session = $cashService->openSession($this->sumpango->id, $this->empleadaSum->id, 100.00);
+
+        $orderService->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 15.00]],
+            'items' => [['product_id' => $prod1->id, 'product_presentation_id' => $pres1->id, 'quantity' => 1]],
+        ], $this->empleadaSum->id);
+
+        $orderService->processPosSale([
+            'branch_id' => $this->sumpango->id,
+            'payments' => [['payment_method' => 'efectivo', 'amount' => 25.00]],
+            'items' => [['product_id' => $prod2->id, 'product_presentation_id' => $pres2->id, 'quantity' => 1]],
+        ], $this->empleadaSum->id);
+
+        $cashService->recordMovement($session, $this->empleadaSum->id, 'retiro', 2.00, 'Compra de agua');
+
+        $salesRow = Order::query()
+            ->where('cash_session_id', $session->id)
+            ->where('order_status', 'completado')
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(total), 0) as total_sales')
+            ->first();
+
+        $this->assertSame(2, (int) $salesRow->orders_count);
+        $this->assertEqualsWithDelta(40.00, (float) $salesRow->total_sales, 0.01);
+
+        $movement = $session->movements()->with('user')->latest('id')->first();
+        $this->assertNotNull($movement);
+        $this->assertEqualsWithDelta(2.00, (float) $movement->amount, 0.01);
+        $this->assertSame($this->empleadaSum->id, $movement->user_id);
+        $this->assertEqualsWithDelta(138.00, $cashService->calculateExpectedCash($session), 0.01);
+    }
 }

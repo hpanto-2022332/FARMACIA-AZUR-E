@@ -125,38 +125,6 @@ class CashSessionResource extends Resource
                     ->badge(),
                 TextColumn::make('user.name')
                     ->label('Cajero'),
-                TextColumn::make('opened_at')
-                    ->label('Apertura')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
-                TextColumn::make('closed_at')
-                    ->label('Cierre')
-                    ->dateTime('d/m/Y H:i')
-                    ->placeholder('En curso'),
-                TextColumn::make('opening_amount')
-                    ->label('Fondo inicial')
-                    ->money('GTQ'),
-                TextColumn::make('expected_cash')
-                    ->label('Efectivo esperado')
-                    ->money('GTQ')
-                    ->placeholder('Oculto (arqueo ciego)'),
-                TextColumn::make('counted_cash')
-                    ->label('Efectivo contado')
-                    ->money('GTQ')
-                    ->placeholder('-'),
-                TextColumn::make('difference')
-                    ->label('Diferencia')
-                    ->money('GTQ')
-                    ->badge()
-                    ->color(function (?string $state): string {
-                        if ($state === null) {
-                            return 'gray';
-                        }
-                        $diff = (float) $state;
-
-                        return abs($diff) < 0.01 ? 'success' : ($diff > 0 ? 'info' : 'danger');
-                    })
-                    ->placeholder('-'),
                 TextColumn::make('movements_summary')
                     ->label('Retiros / Ingresos')
                     ->state(function (CashSession $record): string {
@@ -199,6 +167,38 @@ class CashSessionResource extends Resource
                             ->modalCancelActionLabel('Cerrar')
                             ->modalContent(fn (CashSession $record) => static::renderMovementsModal($record))
                     ),
+                TextColumn::make('opened_at')
+                    ->label('Apertura')
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable(),
+                TextColumn::make('closed_at')
+                    ->label('Cierre')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('En curso'),
+                TextColumn::make('opening_amount')
+                    ->label('Fondo inicial')
+                    ->money('GTQ'),
+                TextColumn::make('expected_cash')
+                    ->label('Efectivo esperado')
+                    ->money('GTQ')
+                    ->placeholder('Oculto (arqueo ciego)'),
+                TextColumn::make('counted_cash')
+                    ->label('Efectivo contado')
+                    ->money('GTQ')
+                    ->placeholder('-'),
+                TextColumn::make('difference')
+                    ->label('Diferencia')
+                    ->money('GTQ')
+                    ->badge()
+                    ->color(function (?string $state): string {
+                        if ($state === null) {
+                            return 'gray';
+                        }
+                        $diff = (float) $state;
+
+                        return abs($diff) < 0.01 ? 'success' : ($diff > 0 ? 'info' : 'danger');
+                    })
+                    ->placeholder('-'),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
