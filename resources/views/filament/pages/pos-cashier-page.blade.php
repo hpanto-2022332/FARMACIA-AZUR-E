@@ -260,6 +260,107 @@
             </div>
         </x-filament::section>
 
+        {{-- Ventanita de Registro de Ventas del Día (Tu Turno Actual) --}}
+        @if ($this->openSession)
+            @php
+                $dailyStats = $this->currentSessionStats;
+                $dailyOrders = $dailyStats['orders'];
+            @endphp
+            <div x-data="{ showDailySales: true }">
+                <x-filament::section>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                            <div style="font-size: 0.95rem; font-weight: 700;">
+                                Registro de Ventas del Día (Turno #{{ $this->openSession->id }})
+                            </div>
+                            <x-filament::badge color="info">
+                                {{ $dailyStats['orders_count'] }} venta(s)
+                            </x-filament::badge>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; font-variant-numeric: tabular-nums;">
+                            <div style="padding: 0.3rem 0.75rem; border-radius: 0.55rem; border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); font-size: 0.88rem; font-weight: 800; color: #10B981;">
+                                Total acumulado: Q{{ number_format($dailyStats['total_sales'], 2) }}
+                            </div>
+                            <button
+                                type="button"
+                                @click="showDailySales = ! showDailySales"
+                                style="padding: 0.3rem 0.6rem; border-radius: 0.45rem; border: 1px solid rgba(148, 163, 184, 0.45); font-size: 0.74rem; font-weight: 600; cursor: pointer; background: rgba(148, 163, 184, 0.1);"
+                                x-text="showDailySales ? 'Ocultar lista' : 'Mostrar lista'"
+                            ></button>
+                        </div>
+                    </div>
+
+                    <div x-show="showDailySales" x-transition style="margin-top: 0.7rem;">
+                        @if ($dailyOrders->isEmpty())
+                            <div style="font-size: 0.8rem; opacity: 0.74; padding: 0.4rem 0;">
+                                Aún no has registrado ventas en este turno. Cada venta que cobres aparecerá aquí y se irá sumando al total del día.
+                            </div>
+                        @else
+                            <div style="max-height: 185px; overflow-y: auto; overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums;">
+                                    <thead>
+                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.38); text-align: left;">
+                                            <th style="padding: 0.38rem 0.45rem;">Hora</th>
+                                            <th style="padding: 0.38rem 0.45rem;">Recibo</th>
+                                            <th style="padding: 0.38rem 0.45rem;">Productos vendidos</th>
+                                            <th style="padding: 0.38rem 0.45rem;">Pago</th>
+                                            <th style="padding: 0.38rem 0.45rem; text-align: right;">Monto</th>
+                                            <th style="padding: 0.38rem 0.45rem; text-align: center;">Recibo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($dailyOrders as $dailyOrder)
+                                            @php
+                                                $groupedItems = [];
+                                                foreach ($dailyOrder->items as $ordItem) {
+                                                    $label = ($ordItem->product?->name ?? 'Producto') . ' (' . ($ordItem->presentation?->name ?? 'Unidad') . ')';
+                                                    $groupedItems[$label] = ($groupedItems[$label] ?? 0) + (int) $ordItem->quantity;
+                                                }
+                                                $paymentLabel = match ($dailyOrder->payment_method) {
+                                                    'efectivo' => 'Efectivo',
+                                                    'tarjeta_pos' => 'Tarjeta POS',
+                                                    'transferencia' => 'Transferencia',
+                                                    'mixto' => 'Mixto',
+                                                    default => ucfirst((string) $dailyOrder->payment_method),
+                                                };
+                                            @endphp
+                                            <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.18);">
+                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap;">
+                                                    {{ $dailyOrder->created_at?->format('H:i') }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap; font-weight: 600;">
+                                                    {{ $dailyOrder->order_number }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.45rem;">
+                                                    {{ collect($groupedItems)->map(fn (int $q, string $l): string => "{$q}× {$l}")->implode(', ') }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap;">
+                                                    {{ $paymentLabel }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.45rem; text-align: right; font-weight: 700; color: #10B981; white-space: nowrap;">
+                                                    Q{{ number_format((float) $dailyOrder->total, 2) }}
+                                                </td>
+                                                <td style="padding: 0.38rem 0.45rem; text-align: center; white-space: nowrap;">
+                                                    <a
+                                                        href="{{ route('pos.orders.receipt', $dailyOrder) }}"
+                                                        target="_blank"
+                                                        style="color: #38BDF8; font-weight: 600; text-decoration: none;"
+                                                    >
+                                                        Imprimir
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                </x-filament::section>
+            </div>
+        @endif
+
         {{-- Cuerpo principal del POS --}}
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start;">
             {{-- Panel Izquierdo: Escáner USB HID + Catálogo con botones por presentación --}}
@@ -580,10 +681,6 @@
                                 Aviso SAT: Ventas iguales o mayores a Q{{ number_format((float) config('fel.cf_max_amount', 2500), 2) }} requieren NIT o DPI/CUI (no se permite CF).
                             </div>
                         @endif
-                    @else
-                        <div style="padding: 0.45rem 0.65rem; border-radius: 0.5rem; border: 1px solid rgba(56, 109, 195, 0.28); background: rgba(56, 109, 195, 0.06); font-size: 0.75rem; opacity: 0.9;">
-                            Modo registro interno de ventas (descuenta stock FEFO; la factura SAT se emite por separado).
-                        </div>
                     @endif
 
                     {{-- Descuentos autorizados por el administrador --}}

@@ -208,9 +208,9 @@ class PosCashierPage extends Page
     }
 
     /**
-     * Resumen en vivo del turno abierto: total vendido acumulado y lista de retiros/ingresos.
+     * Resumen en vivo del turno abierto: total vendido acumulado, lista de ventas y retiros/ingresos.
      *
-     * @return array{orders_count: int, total_sales: float, retiros_total: float, retiros_count: int, ingresos_total: float, ingresos_count: int, movements: Collection}
+     * @return array{orders_count: int, total_sales: float, retiros_total: float, retiros_count: int, ingresos_total: float, ingresos_count: int, movements: Collection, orders: Collection}
      */
     #[Computed]
     public function currentSessionStats(): array
@@ -226,6 +226,7 @@ class PosCashierPage extends Page
                 'ingresos_total' => 0.0,
                 'ingresos_count' => 0,
                 'movements' => collect(),
+                'orders' => collect(),
             ];
         }
 
@@ -234,6 +235,14 @@ class PosCashierPage extends Page
             ->where('order_status', 'completado')
             ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(total), 0) as total_sales')
             ->first();
+
+        $orders = Order::query()
+            ->with(['items.product:id,name', 'items.presentation:id,name'])
+            ->where('cash_session_id', $session->id)
+            ->where('order_status', 'completado')
+            ->latest('id')
+            ->limit(100)
+            ->get();
 
         $movements = $session->movements()
             ->with('user:id,name,username')
@@ -251,6 +260,7 @@ class PosCashierPage extends Page
             'ingresos_total' => round((float) $ingresos->sum('amount'), 2),
             'ingresos_count' => $ingresos->count(),
             'movements' => $movements,
+            'orders' => $orders,
         ];
     }
 
