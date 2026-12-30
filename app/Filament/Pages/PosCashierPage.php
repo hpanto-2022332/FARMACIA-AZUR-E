@@ -16,6 +16,7 @@ use App\Services\OrderService;
 use App\Services\SystemSettingsService;
 use App\Support\BranchContext;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -1074,13 +1075,19 @@ class PosCashierPage extends Page
                     ? "FEL: {$invoice->fel_serie}-{$invoice->fel_numero}"
                     : 'FEL pendiente/fallida (reintentar en Registro Interno)';
             } else {
-                $bodyText = 'Stock FEFO descontado correctamente (registro interno).';
+                $bodyText = 'Venta guardada y existencias actualizadas.';
             }
 
             Notification::make()
-                ->title("Venta {$order->order_number} registrada (Q" . number_format((float) $order->total, 2) . ')')
+                ->title("Venta registrada (Q" . number_format((float) $order->total, 2) . ')')
                 ->body($bodyText)
                 ->success()
+                ->actions([
+                    Action::make('imprimir_recibo')
+                        ->label('Imprimir recibo')
+                        ->url(route('pos.orders.receipt', $order), shouldOpenInNewTab: true)
+                        ->button(),
+                ])
                 ->send();
         } catch (Throwable $exception) {
             $this->dispatch('pos-beep', type: 'error');

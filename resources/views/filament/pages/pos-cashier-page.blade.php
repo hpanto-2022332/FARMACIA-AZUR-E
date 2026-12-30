@@ -304,9 +304,9 @@
                                                     <a
                                                         href="{{ route('pos.orders.receipt', $dailyOrder) }}"
                                                         target="_blank"
-                                                        style="font-size: 0.78rem; color: #38BDF8; font-weight: 600; text-decoration: none;"
+                                                        style="display: inline-block; padding: 0.25rem 0.6rem; border-radius: 0.45rem; border: 1px solid rgba(56, 109, 195, 0.45); background: rgba(56, 109, 195, 0.14); font-size: 0.76rem; color: #38BDF8; font-weight: 700; text-decoration: none;"
                                                     >
-                                                        Recibo
+                                                        Imprimir recibo
                                                     </a>
                                                 @endif
                                             </td>
@@ -421,7 +421,7 @@
                                                             wire:model="offerSelectedBatchByProduct.{{ $entry['product_id'] }}"
                                                             style="width: 100%; border-radius: 0.4rem; border: 1px solid rgba(148, 163, 184, 0.45); padding: 0.28rem 0.45rem; font-size: 0.7rem; background: transparent;"
                                                         >
-                                                            <option value="" style="color: #111827;">Automático (FEFO — vence antes)</option>
+                                                            <option value="" style="color: #111827;">Automático (vence antes)</option>
                                                             @foreach ($entry['batches'] as $bOpt)
                                                                 <option value="{{ $bOpt['id'] }}" style="color: #111827;">{{ $bOpt['label'] }}</option>
                                                             @endforeach
@@ -813,7 +813,7 @@
                             Vaciar
                         </x-filament::button>
                         <x-filament::button wire:click="checkout" color="primary" :disabled="empty($cart)">
-                            Cobrar y Descontar FEFO
+                            Cobrar
                         </x-filament::button>
                     </div>
                 </div>
