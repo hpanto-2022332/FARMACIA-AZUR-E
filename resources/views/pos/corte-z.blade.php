@@ -93,7 +93,15 @@
         <div class="center">
             <img src="{{ asset('images/logo-ticket.svg') }}" alt="Farmacia AZUR-E S.A." style="max-width: 210px; height: auto; margin: 0 auto 6px; display: block;">
             <div class="bold" style="font-size: 13px;">{{ config('fel.issuer.name', 'FARMACIA AZUR-E S.A.') }}</div>
-            <div>NIT Emisor: {{ config('fel.issuer.nit', 'CF') }}</div>
+            @php
+                $issuerNit = trim((string) config('fel.issuer.nit', ''));
+                $showIssuerNit = (bool) config('fel.enabled', false)
+                    && $issuerNit !== ''
+                    && ! in_array(strtoupper($issuerNit), ['12345678-9', 'CF', 'C/F'], true);
+            @endphp
+            @if ($showIssuerNit)
+                <div>NIT Emisor: {{ $issuerNit }}</div>
+            @endif
             <div>{{ $cashSession->branch?->name ?? 'Sucursal' }}</div>
         </div>
 
