@@ -1005,10 +1005,22 @@ class PosCashierPage extends Page
             return;
         }
 
+        $raw = str_replace([',', 'Q', 'q', ' '], ['.', '', '', ''], trim($this->countedCashAmount));
+
+        if ($raw === '' || ! is_numeric($raw) || (float) $raw <= 0) {
+            Notification::make()
+                ->title('Ingresa el efectivo contado')
+                ->body('Debes ingresar un monto mayor a Q0.00 antes de cerrar el turno.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         try {
             $closed = app(CashSessionService::class)->closeSessionBlind(
                 session: $session,
-                countedCash: (float) ($this->countedCashAmount !== '' ? $this->countedCashAmount : 0),
+                countedCash: (float) $raw,
             );
 
             $this->lastClosedSessionId = $closed->id;
@@ -1016,7 +1028,7 @@ class PosCashierPage extends Page
             unset($this->openSession, $this->currentSessionStats);
 
             Notification::make()
-                ->title('Arqueo ciego completado (Diferencia: Q' . number_format((float) $closed->difference, 2) . ')')
+                ->title('Turno cerrado correctamente (Diferencia: Q' . number_format((float) $closed->difference, 2) . ')')
                 ->success()
                 ->send();
         } catch (Throwable $exception) {

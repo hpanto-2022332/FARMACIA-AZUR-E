@@ -1054,4 +1054,23 @@ class PharmacyCoreFlowsTest extends TestCase
         $this->assertSame($this->empleadaSum->id, $movement->user_id);
         $this->assertEqualsWithDelta(138.00, $cashService->calculateExpectedCash($session), 0.01);
     }
+
+    public function test_cash_session_cannot_close_with_zero_or_empty_amount(): void
+    {
+        $cashService = app(CashSessionService::class);
+        $session = $cashService->openSession($this->sumpango->id, $this->empleadaSum->id, 138.00);
+
+        try {
+            $cashService->closeSessionBlind($session, 0.0);
+            $this->fail('Debió rechazar el cierre de turno con Q0.00.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('mayor a Q0.00', $e->getMessage());
+        }
+
+        $this->assertSame('abierta', $session->fresh()->status);
+
+        $closed = $cashService->closeSessionBlind($session, 138.00);
+        $this->assertSame('cerrada', $closed->status);
+        $this->assertEqualsWithDelta(0.00, (float) $closed->difference, 0.01);
+    }
 }

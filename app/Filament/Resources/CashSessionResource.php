@@ -181,7 +181,7 @@ class CashSessionResource extends Resource
                 TextColumn::make('expected_cash')
                     ->label('Efectivo esperado')
                     ->money('GTQ')
-                    ->placeholder('Oculto (arqueo ciego)'),
+                    ->placeholder('Pendiente de cierre'),
                 TextColumn::make('counted_cash')
                     ->label('Efectivo contado')
                     ->money('GTQ')
@@ -333,11 +333,11 @@ class CashSessionResource extends Resource
                         }
                     }),
                 Action::make('cerrar_caja')
-                    ->label('Arqueo Ciego (Cerrar)')
+                    ->label('Cerrar turno')
                     ->icon(Heroicon::OutlinedLockClosed)
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->modalDescription('Ingrese únicamente el efectivo físico contado en gaveta. El sistema calculará la diferencia automáticamente.')
+                    ->modalDescription('Ingresa el efectivo físico contado en caja (debe ser mayor a Q0.00). El sistema calculará la diferencia automáticamente.')
                     ->visible(function (CashSession $record): bool {
                         $user = auth()->user();
 
@@ -350,7 +350,7 @@ class CashSessionResource extends Resource
                             ->label('Efectivo físico contado')
                             ->numeric()
                             ->prefix('Q')
-                            ->minValue(0)
+                            ->minValue(0.01)
                             ->required(),
                         Textarea::make('notes')
                             ->label('Observaciones de cierre')
@@ -365,7 +365,7 @@ class CashSessionResource extends Resource
                             );
 
                             Notification::make()
-                                ->title('Arqueo completado (Diferencia: Q' . number_format((float) $closed->difference, 2) . ')')
+                                ->title('Turno cerrado correctamente (Diferencia: Q' . number_format((float) $closed->difference, 2) . ')')
                                 ->success()
                                 ->send();
                         } catch (Throwable $exception) {

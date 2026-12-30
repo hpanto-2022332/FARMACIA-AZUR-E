@@ -135,7 +135,7 @@ class CashSessionService
     }
 
     /**
-     * Cierra la caja mediante arqueo ciego:
+     * Cierra el turno de caja:
      * El cajero ingresa únicamente el efectivo físico contado (sin ver el esperado),
      * y el sistema calcula automáticamente expected_cash y difference (sobrante/faltante).
      */
@@ -144,8 +144,8 @@ class CashSessionService
         float $countedCash,
         ?string $notes = null
     ): CashSession {
-        if ($countedCash < 0) {
-            throw new InvalidArgumentException('El efectivo contado no puede ser negativo.');
+        if ($countedCash <= 0) {
+            throw new InvalidArgumentException('Debes ingresar el efectivo contado en caja (mayor a Q0.00) para cerrar el turno.');
         }
 
         return DB::transaction(function () use ($session, $countedCash, $notes): CashSession {

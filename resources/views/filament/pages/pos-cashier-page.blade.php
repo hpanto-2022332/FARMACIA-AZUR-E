@@ -31,7 +31,7 @@
                         Atajos rápidos: <strong>F2</strong> Escáner · <strong>F4</strong> Pago exacto · <strong>F9</strong> Cobrar
                     </div>
                     <div x-show="showHelp" x-transition x-cloak style="font-size: 0.75rem; opacity: 0.75; margin-top: 0.15rem;">
-                        Administra la sucursal donde vendes, el fondo inicial del turno, los gastos/ingresos menores de efectivo y el cierre por arqueo ciego al finalizar el día.
+                        Administra la sucursal donde vendes, el fondo inicial del turno, los gastos/ingresos menores de efectivo y el cierre de turno al finalizar el día.
                     </div>
                 </div>
 
@@ -158,24 +158,39 @@
                         </div>
                     </div>
 
-                    {{-- Bloque 3: Cierre por Arqueo Ciego --}}
+                    {{-- Bloque 3: Cierre de Turno --}}
+                    @php
+                        $cleanedCountedCash = str_replace([',', 'Q', 'q', ' '], ['.', '', '', ''], trim((string) $countedCashAmount));
+                        $canCloseCash = $cleanedCountedCash !== '' && is_numeric($cleanedCountedCash) && (float) $cleanedCountedCash > 0;
+                    @endphp
                     <div style="border: 1px solid rgba(52, 154, 200, 0.45); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
-                        <div style="font-size: 0.8rem; font-weight: 700;">3. Cierre de Turno (Arqueo Ciego)</div>
+                        <div style="font-size: 0.8rem; font-weight: 700;">3. Cierre de Turno</div>
                         <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
-                            Al terminar tu turno, cuenta los billetes y monedas de la gaveta e ingresa el total aquí sin ver el saldo esperado; el sistema calculará sobrantes o faltantes.
+                            Al terminar tu turno, cuenta el efectivo físico de la gaveta e ingresa el total aquí (mayor a Q0.00). El sistema calculará si hay sobrante o faltante.
                         </div>
                         <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                             <input
                                 type="number"
                                 step="0.01"
-                                wire:model="countedCashAmount"
+                                min="0.01"
+                                wire:model.live.debounce.200ms="countedCashAmount"
                                 placeholder="Efectivo contado Q"
                                 style="flex: 1; min-width: 130px; border-radius: 0.5rem; border: 1px solid #349AC8; padding: 0.4rem 0.6rem; font-size: 0.82rem; background: transparent; font-variant-numeric: tabular-nums;"
                             />
-                            <x-filament::button wire:click="closeRegisterBlind" color="warning" size="sm">
+                            <x-filament::button
+                                wire:click="closeRegisterBlind"
+                                color="warning"
+                                size="sm"
+                                :disabled="! $canCloseCash"
+                            >
                                 Cerrar Caja
                             </x-filament::button>
                         </div>
+                        @if (! $canCloseCash)
+                            <div style="font-size: 0.7rem; opacity: 0.75; color: #F59E0B;">
+                                Ingresa un monto mayor a Q0.00 para habilitar el cierre.
+                            </div>
+                        @endif
                     </div>
                 @endif
 
