@@ -179,29 +179,6 @@
                     </div>
                 @endif
 
-                {{-- Bloque 4: Último Recibo Térmico (para entregar al cliente) --}}
-                @if ($lastCompletedOrderId && $this->canViewInternalTicket)
-                    <div style="border: 1px solid rgba(56, 109, 195, 0.4); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
-                        <div>
-                            <div style="font-size: 0.8rem; font-weight: 700;">Último Recibo Emitido</div>
-                            <div x-show="showHelp" x-transition x-cloak style="font-size: 0.72rem; opacity: 0.75; line-height: 1.3;">
-                                Abre la vista térmica de 80 mm en una pestaña nueva para imprimir el recibo del cliente.
-                            </div>
-                        </div>
-                        <div>
-                            <x-filament::button
-                                tag="a"
-                                href="{{ route('pos.orders.receipt', $lastCompletedOrderId) }}"
-                                target="_blank"
-                                color="primary"
-                                size="sm"
-                            >
-                                Imprimir Recibo {{ $lastOrderNumber }}
-                            </x-filament::button>
-                        </div>
-                    </div>
-                @endif
-
                 {{-- Bloque 5: Último Corte Z de Cierre de Turno --}}
                 @if ($lastClosedSessionId)
                     <div style="border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.06); border-radius: 0.6rem; padding: 0.75rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;">
