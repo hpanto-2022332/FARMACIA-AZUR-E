@@ -79,33 +79,9 @@
                         @endif
 
                         @if ($this->openSession)
-                            @php $sessionStats = $this->currentSessionStats; @endphp
                             <x-filament::badge color="success">
                                 Caja abierta (#{{ $this->openSession->id }} — Fondo Q{{ number_format((float) $this->openSession->opening_amount, 2) }})
                             </x-filament::badge>
-                            <div style="margin-top: 0.25rem; padding: 0.55rem 0.7rem; border-radius: 0.55rem; border: 1px solid rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.09); font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 0.25rem;">
-                                <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;">
-                                    <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.85;">
-                                        Total vendido en tu turno
-                                    </span>
-                                    <span style="font-size: 1.05rem; font-weight: 800; color: #10B981;">
-                                        Q{{ number_format($sessionStats['total_sales'], 2) }}
-                                    </span>
-                                </div>
-                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; font-size: 0.7rem; opacity: 0.88;">
-                                    <span>{{ $sessionStats['orders_count'] }} venta(s)</span>
-                                    @if ($sessionStats['retiros_total'] > 0)
-                                        <span style="color: #F59E0B; font-weight: 700;">
-                                            · Retiros: -Q{{ number_format($sessionStats['retiros_total'], 2) }} ({{ $sessionStats['retiros_count'] }})
-                                        </span>
-                                    @endif
-                                    @if ($sessionStats['ingresos_total'] > 0)
-                                        <span style="color: #38BDF8; font-weight: 700;">
-                                            · Ingresos: +Q{{ number_format($sessionStats['ingresos_total'], 2) }} ({{ $sessionStats['ingresos_count'] }})
-                                        </span>
-                                    @endif
-                                </div>
-                            </div>
                         @else
                             <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                                 <input
@@ -260,106 +236,112 @@
             </div>
         </x-filament::section>
 
-        {{-- Ventanita de Registro de Ventas del Día (Tu Turno Actual) --}}
-        @if ($this->openSession)
-            @php
-                $dailyStats = $this->currentSessionStats;
-                $dailyOrders = $dailyStats['orders'];
-            @endphp
-            <div x-data="{ showDailySales: true }">
-                <x-filament::section>
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
-                        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
-                            <div style="font-size: 0.95rem; font-weight: 700;">
-                                Registro de Ventas del Día (Turno #{{ $this->openSession->id }})
-                            </div>
-                            <x-filament::badge color="info">
-                                {{ $dailyStats['orders_count'] }} venta(s)
-                            </x-filament::badge>
+        {{-- Ventanita minimalista de Registro de Ventas del Día (toda la sucursal, sin importar turno ni usuario) --}}
+        @php
+            $todaySales = $this->todayBranchSales;
+            $todayOrders = $todaySales['orders'];
+            $authUser = auth()->user();
+        @endphp
+        <div x-data="{ showDailySales: true }">
+            <x-filament::section>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+                    <div>
+                        <div style="font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em;">
+                            Registro de Ventas del Día
                         </div>
-
-                        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; font-variant-numeric: tabular-nums;">
-                            <div style="padding: 0.3rem 0.75rem; border-radius: 0.55rem; border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); font-size: 0.88rem; font-weight: 800; color: #10B981;">
-                                Total acumulado: Q{{ number_format($dailyStats['total_sales'], 2) }}
-                            </div>
-                            <button
-                                type="button"
-                                @click="showDailySales = ! showDailySales"
-                                style="padding: 0.3rem 0.6rem; border-radius: 0.45rem; border: 1px solid rgba(148, 163, 184, 0.45); font-size: 0.74rem; font-weight: 600; cursor: pointer; background: rgba(148, 163, 184, 0.1);"
-                                x-text="showDailySales ? 'Ocultar lista' : 'Mostrar lista'"
-                            ></button>
+                        <div style="font-size: 0.8rem; opacity: 0.7; margin-top: 0.1rem;">
+                            {{ $todaySales['orders_count'] }} venta(s) hoy
                         </div>
                     </div>
 
-                    <div x-show="showDailySales" x-transition style="margin-top: 0.7rem;">
-                        @if ($dailyOrders->isEmpty())
-                            <div style="font-size: 0.8rem; opacity: 0.74; padding: 0.4rem 0;">
-                                Aún no has registrado ventas en este turno. Cada venta que cobres aparecerá aquí y se irá sumando al total del día.
+                    <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                        <div style="text-align: right; font-variant-numeric: tabular-nums;">
+                            <div style="font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.68;">
+                                Total acumulado
                             </div>
-                        @else
-                            <div style="max-height: 185px; overflow-y: auto; overflow-x: auto;">
-                                <table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums;">
-                                    <thead>
-                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.38); text-align: left;">
-                                            <th style="padding: 0.38rem 0.45rem;">Hora</th>
-                                            <th style="padding: 0.38rem 0.45rem;">Recibo</th>
-                                            <th style="padding: 0.38rem 0.45rem;">Productos vendidos</th>
-                                            <th style="padding: 0.38rem 0.45rem;">Pago</th>
-                                            <th style="padding: 0.38rem 0.45rem; text-align: right;">Monto</th>
-                                            <th style="padding: 0.38rem 0.45rem; text-align: center;">Recibo</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($dailyOrders as $dailyOrder)
-                                            @php
-                                                $groupedItems = [];
-                                                foreach ($dailyOrder->items as $ordItem) {
-                                                    $label = ($ordItem->product?->name ?? 'Producto') . ' (' . ($ordItem->presentation?->name ?? 'Unidad') . ')';
-                                                    $groupedItems[$label] = ($groupedItems[$label] ?? 0) + (int) $ordItem->quantity;
-                                                }
-                                                $paymentLabel = match ($dailyOrder->payment_method) {
-                                                    'efectivo' => 'Efectivo',
-                                                    'tarjeta_pos' => 'Tarjeta POS',
-                                                    'transferencia' => 'Transferencia',
-                                                    'mixto' => 'Mixto',
-                                                    default => ucfirst((string) $dailyOrder->payment_method),
-                                                };
-                                            @endphp
-                                            <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.18);">
-                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap;">
-                                                    {{ $dailyOrder->created_at?->format('H:i') }}
-                                                </td>
-                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap; font-weight: 600;">
-                                                    {{ $dailyOrder->order_number }}
-                                                </td>
-                                                <td style="padding: 0.38rem 0.45rem;">
-                                                    {{ collect($groupedItems)->map(fn (int $q, string $l): string => "{$q}× {$l}")->implode(', ') }}
-                                                </td>
-                                                <td style="padding: 0.38rem 0.45rem; white-space: nowrap;">
-                                                    {{ $paymentLabel }}
-                                                </td>
-                                                <td style="padding: 0.38rem 0.45rem; text-align: right; font-weight: 700; color: #10B981; white-space: nowrap;">
-                                                    Q{{ number_format((float) $dailyOrder->total, 2) }}
-                                                </td>
-                                                <td style="padding: 0.38rem 0.45rem; text-align: center; white-space: nowrap;">
+                            <div style="font-size: 1.75rem; font-weight: 800; color: #10B981; line-height: 1.05;">
+                                Q{{ number_format($todaySales['total_sales'], 2) }}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="showDailySales = ! showDailySales"
+                            style="padding: 0.35rem 0.7rem; border-radius: 0.5rem; border: 1px solid rgba(148, 163, 184, 0.4); font-size: 0.76rem; font-weight: 600; cursor: pointer; background: rgba(148, 163, 184, 0.08);"
+                            x-text="showDailySales ? 'Ocultar' : 'Ver detalle'"
+                        ></button>
+                    </div>
+                </div>
+
+                <div x-show="showDailySales" x-transition style="margin-top: 0.9rem;">
+                    @if ($todayOrders->isEmpty())
+                        <div style="font-size: 0.88rem; opacity: 0.7; padding: 0.5rem 0;">
+                            Aún no hay ventas registradas hoy.
+                        </div>
+                    @else
+                        <div style="max-height: 220px; overflow-y: auto; overflow-x: auto;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums;">
+                                <thead>
+                                    <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.3); text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7;">
+                                        <th style="padding: 0.45rem 0.5rem;">Hora</th>
+                                        <th style="padding: 0.45rem 0.5rem;">Productos</th>
+                                        <th style="padding: 0.45rem 0.5rem;">Pago</th>
+                                        <th style="padding: 0.45rem 0.5rem; text-align: right;">Monto</th>
+                                        <th style="padding: 0.45rem 0.5rem; text-align: right;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($todayOrders as $dailyOrder)
+                                        @php
+                                            $groupedItems = [];
+                                            foreach ($dailyOrder->items as $ordItem) {
+                                                $label = ($ordItem->product?->name ?? 'Producto') . ' (' . ($ordItem->presentation?->name ?? 'Unidad') . ')';
+                                                $groupedItems[$label] = ($groupedItems[$label] ?? 0) + (int) $ordItem->quantity;
+                                            }
+                                            $paymentLabel = match ($dailyOrder->payment_method) {
+                                                'efectivo' => 'Efectivo',
+                                                'tarjeta_pos' => 'Tarjeta',
+                                                'transferencia' => 'Transferencia',
+                                                'mixto' => 'Mixto',
+                                                default => ucfirst((string) $dailyOrder->payment_method),
+                                            };
+                                            $canPrintOrder = $authUser !== null && (
+                                                $authUser->hasGlobalBranchAccess()
+                                                || (int) $dailyOrder->cashier_id === (int) $authUser->id
+                                            );
+                                        @endphp
+                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.14);">
+                                            <td style="padding: 0.6rem 0.5rem; white-space: nowrap; opacity: 0.8;">
+                                                {{ $dailyOrder->created_at?->format('H:i') }}
+                                            </td>
+                                            <td style="padding: 0.6rem 0.5rem; line-height: 1.35;">
+                                                {{ collect($groupedItems)->map(fn (int $q, string $l): string => "{$q}× {$l}")->implode(', ') }}
+                                            </td>
+                                            <td style="padding: 0.6rem 0.5rem; white-space: nowrap; opacity: 0.82;">
+                                                {{ $paymentLabel }}
+                                            </td>
+                                            <td style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 800; font-size: 0.95rem; color: #10B981; white-space: nowrap;">
+                                                Q{{ number_format((float) $dailyOrder->total, 2) }}
+                                            </td>
+                                            <td style="padding: 0.6rem 0.5rem; text-align: right; white-space: nowrap;">
+                                                @if ($canPrintOrder)
                                                     <a
                                                         href="{{ route('pos.orders.receipt', $dailyOrder) }}"
                                                         target="_blank"
-                                                        style="color: #38BDF8; font-weight: 600; text-decoration: none;"
+                                                        style="font-size: 0.78rem; color: #38BDF8; font-weight: 600; text-decoration: none;"
                                                     >
-                                                        Imprimir
+                                                        Recibo
                                                     </a>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-                    </div>
-                </x-filament::section>
-            </div>
-        @endif
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            </x-filament::section>
+        </div>
 
         {{-- Cuerpo principal del POS --}}
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start;">

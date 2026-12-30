@@ -162,7 +162,7 @@ class PosCashierPage extends Page
         $this->lastCompletedOrderId = null;
         $this->lastOrderNumber = null;
         $this->lastClosedSessionId = null;
-        unset($this->catalogProducts, $this->availableDiscounts, $this->promotionalOffers, $this->activeOfferPicker, $this->openSession, $this->currentSessionStats);
+        unset($this->catalogProducts, $this->availableDiscounts, $this->promotionalOffers, $this->activeOfferPicker, $this->openSession, $this->currentSessionStats, $this->todayBranchSales);
     }
 
     #[Computed]
@@ -260,6 +260,49 @@ class PosCashierPage extends Page
             'ingresos_total' => round((float) $ingresos->sum('amount'), 2),
             'ingresos_count' => $ingresos->count(),
             'movements' => $movements,
+            'orders' => $orders,
+        ];
+    }
+
+    /**
+     * Todas las ventas completadas del día en la sucursal activa (sin filtrar por turno ni usuario).
+     *
+     * @return array{orders_count: int, total_sales: float, orders: Collection}
+     */
+    #[Computed]
+    public function todayBranchSales(): array
+    {
+        $branchId = $this->resolveAuthorizedBranchId();
+        if (! $branchId) {
+            return [
+                'orders_count' => 0,
+                'total_sales' => 0.0,
+                'orders' => collect(),
+            ];
+        }
+
+        $startOfDay = now()->startOfDay();
+        $endOfDay = now()->endOfDay();
+
+        $salesRow = Order::query()
+            ->where('branch_id', $branchId)
+            ->where('order_status', 'completado')
+            ->whereBetween('created_at', [$startOfDay, $endOfDay])
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(total), 0) as total_sales')
+            ->first();
+
+        $orders = Order::query()
+            ->with(['items.product:id,name', 'items.presentation:id,name'])
+            ->where('branch_id', $branchId)
+            ->where('order_status', 'completado')
+            ->whereBetween('created_at', [$startOfDay, $endOfDay])
+            ->latest('id')
+            ->limit(100)
+            ->get();
+
+        return [
+            'orders_count' => (int) ($salesRow?->orders_count ?? 0),
+            'total_sales' => round((float) ($salesRow?->total_sales ?? 0.0), 2),
             'orders' => $orders,
         ];
     }
@@ -1021,7 +1064,7 @@ class PosCashierPage extends Page
             $this->customerName = 'Consumidor Final';
             $this->customerAddress = 'Ciudad';
             $this->paymentMode = 'efectivo';
-            unset($this->catalogProducts, $this->currentSessionStats);
+            unset($this->catalogProducts, $this->currentSessionStats, $this->todayBranchSales);
 
             $this->dispatch('pos-beep', type: 'success');
 
